@@ -6,6 +6,7 @@ Rules enforced here:
     `last_scraped_at` (its `updated_at` is NOT touched)
   * the scraper NEVER overwrites
       - dimensions edited by hand (dimension_source = 'manual'),
+      - a category chosen by hand (category_source = 'manual'),
       - model3d_url / model_status (owned by the 3D pipeline)
   * `needs_model_refresh` is set when the primary image or the dimensions of a product that
     already has a model change
@@ -24,6 +25,7 @@ from typing import Any
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from catalogue.cleaning.validate import CATEGORY_CONFLICT, UNMAPPED_CATEGORY
 from catalogue.core.urls import stable_id_from_url
 from catalogue.db.models import (
     Category,
@@ -75,6 +77,29 @@ def active_count(session: Session, store_id: int) -> int:
     stmt = select(func.count()).select_from(Product)
     return (
         session.scalar(stmt.where(Product.store_id == store_id, Product.is_active.is_(True))) or 0
+    )
+
+
+def is_category_reason(reason: str) -> bool:
+    """'unmapped_category' or 'category_conflict:armchairs'."""
+    return reason.split(":", 1)[0] in (UNMAPPED_CATEGORY, CATEGORY_CONFLICT)
+
+
+def manual_category_slug(
+    session: Session, store_id: int, source_product_id: str | None
+) -> str | None:
+    """The category a person chose for this product, if any. Cleaning uses it in place of the
+    store's, so placement and default sizes follow the person's choice."""
+    if not source_product_id:
+        return None
+    return session.scalar(
+        select(Category.slug)
+        .join(Product, Product.category_id == Category.id)
+        .where(
+            Product.store_id == store_id,
+            Product.source_product_id == source_product_id,
+            Product.category_source == "manual",
+        )
     )
 
 
@@ -194,6 +219,15 @@ def upsert_product(
         for name in DIMENSION_FIELDS:
             values.pop(name)
         reasons = [r for r in values["review_reasons"] if not is_dimension_reason(r)]
+        values["review_reasons"] = reasons
+        values["needs_review"] = bool(reasons)
+
+    if existing.category_source == "manual":
+        # Normally cleaning already used the person's category (manual_category_slug). This keeps
+        # it even if a caller cleaned without that override.
+        values.pop("category_id")
+        values.pop("placement_type")
+        reasons = [r for r in values["review_reasons"] if not is_category_reason(r)]
         values["review_reasons"] = reasons
         values["needs_review"] = bool(reasons)
 
@@ -442,6 +476,39 @@ def set_dimensions(
     product.needs_review = bool(reasons)
     if product.model_status != "needs_model":
         product.needs_model_refresh = True
+    session.flush()
+    return product
+
+
+def leaf_category_slugs(session: Session) -> list[str]:
+    """Categories a product can be filed under: those with no children."""
+    parent_ids = select(Category.parent_id).where(Category.parent_id.is_not(None))
+    return list(
+        session.scalars(
+            select(Category.slug).where(Category.id.not_in(parent_ids)).order_by(Category.slug)
+        )
+    )
+
+
+def set_category(session: Session, product_id: int, slug: str) -> Product:
+    """File a product under the category a person chose. Scraping never changes it afterwards."""
+    leaves = leaf_category_slugs(session)
+    if slug not in leaves:
+        raise ValueError(
+            f"'{slug}' is not a category a product can be filed under. Choose one of: "
+            + ", ".join(leaves)
+        )
+    product = session.get(Product, product_id)
+    if product is None:
+        raise LookupError(f"No product with id {product_id}")
+    category = session.scalar(select(Category).where(Category.slug == slug))
+    assert category is not None
+    product.category_id = category.id
+    product.placement_type = category.placement_type
+    product.category_source = "manual"
+    reasons = [r for r in (product.review_reasons or []) if not is_category_reason(r)]
+    product.review_reasons = reasons
+    product.needs_review = bool(reasons)
     session.flush()
     return product
 

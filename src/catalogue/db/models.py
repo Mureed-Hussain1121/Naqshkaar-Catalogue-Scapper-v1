@@ -42,6 +42,7 @@ PLACEMENT_TYPES = ("floor", "wall", "ceiling", "surface")
 DIMENSION_SOURCES = ("scraped_spec", "parsed_text", "category_default", "manual")
 DIMENSION_CONFIDENCES = ("high", "medium", "low")
 MODEL_STATUSES = ("needs_model", "placeholder", "generated", "verified", "failed")
+CATEGORY_SOURCES = ("scraped", "manual")  # manual = chosen with set-category; never overwritten
 RUN_STATUSES = ("running", "success", "suspect", "failed")
 
 
@@ -144,6 +145,7 @@ class Product(Base):
             name="dimension_confidence",
         ),
         CheckConstraint(_in("model_status", MODEL_STATUSES), name="model_status"),
+        CheckConstraint(_in("category_source", CATEGORY_SOURCES), name="category_source"),
         CheckConstraint("price IS NULL OR price >= 0", name="price_non_negative"),
         Index("ix_products_category_id", "category_id"),
         Index("ix_products_store_id", "store_id"),
@@ -167,6 +169,7 @@ class Product(Base):
     description: Mapped[str | None] = mapped_column(Text)
     brand: Mapped[str | None] = mapped_column(String(100))
     category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"))
+    category_source: Mapped[str] = mapped_column(Text, server_default=text("'scraped'"))
     style: Mapped[str | None] = mapped_column(String(100))
     color: Mapped[str | None] = mapped_column(String(100))
     material: Mapped[str | None] = mapped_column(String(100))

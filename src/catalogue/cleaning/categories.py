@@ -70,3 +70,47 @@ def load_category_map(config_dir: Path, store_slug: str, valid_slugs: set[str]) 
                 f"{path.name}: '{store_category}' maps to unknown category slug '{slug}'"
             )
     return {str(k): str(v) for k, v in mapping.items()}
+
+
+class TitleCategoryMatcher:
+    """Does a product's title contradict the category it was filed under?
+
+    A product's category comes from the collection it was found in, which is right almost always.
+    But stores also list other things in a collection (Habitt shows "Arlo Chair" and "Nora Coffee
+    Table" in its Sofas grid). This compares the TITLE with each category's keywords
+    (config/categories.yaml) and reports a conflict only when the title names some other category
+    AND none of the filed one's keywords. It never changes the category: a person decides.
+    """
+
+    def __init__(self, keywords_by_slug: dict[str, tuple[str, ...]]):
+        # Dict order = config order, which breaks ties between equally long keywords.
+        self._patterns: dict[str, list[tuple[int, re.Pattern[str]]]] = {}
+        for slug, keywords in keywords_by_slug.items():
+            compiled = []
+            for keyword in keywords:
+                words = normalize_label(keyword)
+                if words:
+                    pattern = re.compile(rf"(?<!\w){re.escape(words)}(?:e?s)?(?!\w)")
+                    compiled.append((len(words), pattern))
+            if compiled:
+                self._patterns[slug] = compiled
+
+    def _best_match(self, title: str, slug: str) -> int:
+        """Length of the longest keyword of `slug` found in the title, 0 if none."""
+        return max(
+            (n for n, pattern in self._patterns.get(slug, []) if pattern.search(title)), default=0
+        )
+
+    def conflict(self, title: str | None, filed_slug: str | None) -> str | None:
+        """The category the title points to instead of `filed_slug`, or None if there is no
+        conflict (or nothing to judge by)."""
+        if not title or not filed_slug or filed_slug not in self._patterns:
+            return None
+        text = normalize_label(title)
+        if self._best_match(text, filed_slug):
+            return None  # the title names the filed category (perhaps others too): fine
+        scores = {slug: self._best_match(text, slug) for slug in self._patterns}
+        best = max(scores.values(), default=0)
+        if not best:
+            return None  # the title names no category at all ("Arlo"): nothing to judge by
+        return next(slug for slug, score in scores.items() if score == best)

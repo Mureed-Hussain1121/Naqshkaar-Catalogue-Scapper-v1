@@ -5,13 +5,17 @@ Pure function: no database, no network. Everything it needs comes in through Cle
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 from catalogue.cleaning import validate
-from catalogue.cleaning.categories import CategoryResolver, load_category_map
+from catalogue.cleaning.categories import (
+    CategoryResolver,
+    TitleCategoryMatcher,
+    load_category_map,
+)
 from catalogue.cleaning.dimensions import resolve_dimensions
 from catalogue.cleaning.price import detect_currency, extract_amounts
 from catalogue.cleaning.text import (
@@ -38,6 +42,7 @@ class CategoryInfo:
     name: str
     placement_type: str | None
     default_dims: dict[str, Decimal] | None  # width/depth/height in cm
+    keywords: tuple[str, ...] = ()  # title words for this category (config/categories.yaml)
 
 
 @dataclass
@@ -46,6 +51,12 @@ class CleaningContext:
     categories: dict[str, CategoryInfo]
     resolver: CategoryResolver
     default_currency: str = "PKR"
+    title_matcher: TitleCategoryMatcher = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self.title_matcher = TitleCategoryMatcher(
+            {slug: info.keywords for slug, info in self.categories.items()}
+        )
 
     @classmethod
     def from_config(cls, config_dir: Path, store_slug: str) -> CleaningContext:
@@ -69,6 +80,7 @@ class CleaningContext:
                     if dims
                     else None
                 ),
+                keywords=tuple(c.get("keywords") or ()),
             )
         leaves = {c["name"]: c["slug"] for c in flat if c["is_leaf"]}
         mapping = load_category_map(config_dir, store_slug, set(categories))
@@ -82,9 +94,15 @@ def _spec_value(spec: dict[str, str], names: tuple[str, ...]) -> str | None:
     return None
 
 
-def clean(raw: RawProduct, ctx: CleaningContext) -> CleanProduct:
+def clean(
+    raw: RawProduct, ctx: CleaningContext, *, category_override: str | None = None
+) -> CleanProduct:
     """Clean one raw record. Raises RecordRejected (hard failure) or returns a CleanProduct
-    whose `review_reasons` list every soft problem found."""
+    whose `review_reasons` list every soft problem found.
+
+    `category_override` is a category a PERSON chose for this product (`set-category`). It replaces
+    the one found from the store, and is used for everything that depends on the category:
+    placement type, default sizes and the conflict check (which is skipped: a person decided)."""
     reasons: list[str] = []
 
     title = clean_title(raw.title)
@@ -119,10 +137,14 @@ def clean(raw: RawProduct, ctx: CleaningContext) -> CleanProduct:
 
     # ---- category ----
     path = [p for p in (clean_title(x) for x in raw.category_path) if p]
-    slug = ctx.resolver.resolve(path)
+    slug = category_override or ctx.resolver.resolve(path)
     info = ctx.categories.get(slug) if slug else None
     if info is None:
         reasons.append(validate.UNMAPPED_CATEGORY)
+    elif category_override is None:
+        suggested = ctx.title_matcher.conflict(title, info.slug)
+        if suggested:
+            reasons.append(f"{validate.CATEGORY_CONFLICT}:{suggested}")
 
     # ---- text fields ----
     spec = {

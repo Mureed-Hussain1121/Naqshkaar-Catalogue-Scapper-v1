@@ -416,6 +416,51 @@ def set_dimensions_cmd(
         typer.echo("This product already has a 3D model: it was flagged for a refresh.")
 
 
+@app.command("set-category")
+def set_category_cmd(
+    product_id: int = typer.Argument(..., help="Product id (see list-needs-review)."),
+    slug: str = typer.Argument(..., help="Our category slug, e.g. armchairs."),
+) -> None:
+    """File a product under the category you chose. The scraper never changes it afterwards.
+
+    Use it when a store lists something in the wrong collection (a review reason
+    category_conflict:<slug> suggests one). The product is then cleaned again at once, so its
+    placement and any size taken from a category default follow the new category."""
+    settings = get_settings()
+    try:
+        with session_scope() as session:
+            product = repo.set_category(session, product_id, slug)
+            store_slug = session.scalar(
+                text("SELECT slug FROM stores WHERE id = :i"), {"i": product.store_id}
+            )
+            source_id, title = product.source_product_id, product.title
+        stats = reclean_store(
+            engine=get_engine(),
+            store_slug=store_slug,
+            ctx=CleaningContext.from_config(settings.config_dir, store_slug),
+            max_images=settings.max_images_per_product,
+            source_product_ids=[source_id],
+        )
+        with session_scope() as session:
+            p = session.get(repo.Product, product_id)
+            size = (
+                f"{p.width_cm} x {p.depth_cm} x {p.height_cm} cm ({p.dimension_source})"
+                if p.width_cm is not None
+                else "no dimensions"
+            )
+            reasons = list(p.review_reasons or [])
+    except (ValueError, LookupError, SeedConfigError) as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except SQLAlchemyError as exc:
+        typer.secho(f"Database error: {str(exc).splitlines()[0]}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Product {product_id} ({title[:40]}): category {slug} (manual), size {size}")
+    if not stats.processed:
+        typer.echo("No saved raw record to re-clean; the category applies from the next scrape.")
+    typer.echo("Still needs review: " + ", ".join(reasons) if reasons else "No review reasons left.")
+
+
 @app.command("list-needs-review")
 def list_needs_review_cmd(
     store: str = typer.Option(None, help="Only this store."),
@@ -449,6 +494,7 @@ def list_needs_review_cmd(
         typer.echo(f"#{pid} [{slug}] {title[:50]} | {size}\n     {', '.join(reasons)}\n     {url}")
     typer.echo(
         f"\n{len(rows)} shown. Fix a size with: python -m catalogue.cli set-dimensions <id> -w <cm> -d <cm> -H <cm>"
+        "\nFix a category with:  python -m catalogue.cli set-category <id> <slug>"
     )
 
 

@@ -50,7 +50,7 @@ def test_every_review_reason_code_in_the_code_is_documented():
         for module in (dimensions, validate)
         for n, v in vars(module).items()
         if n.startswith("R_")
-        or n in ("UNMAPPED_CATEGORY", "MISSING_DESCRIPTION", "MULTIPLE_PRICES")
+        or n in ("UNMAPPED_CATEGORY", "CATEGORY_CONFLICT", "MISSING_DESCRIPTION", "MULTIPLE_PRICES")
     }
     codes = {c for c in codes if isinstance(c, str)}
     assert len(codes) >= 12

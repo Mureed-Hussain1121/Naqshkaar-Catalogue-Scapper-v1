@@ -97,6 +97,10 @@ DESCRIPTIONS: dict[str, dict[str, tuple[str, str]]] = {
             "R",
             "Our category. Empty when the store's category could not be mapped (the product is then flagged `unmapped_category`).",
         ),
+        "category_source": (
+            "",
+            "`scraped`: the category comes from the store collection the product was found in. `manual`: chosen with `set-category`; scraping never changes it and uses it for placement and default sizes.",
+        ),
         "style": ("", "Style if the store's spec list names one."),
         "color": ("", "Colour if the store's spec list names one."),
         "material": ("", "Material if the store's spec list names one."),
@@ -223,6 +227,7 @@ ENUMS: list[tuple[str, tuple[str, ...], dict[str, str]]] = [
 # code -> meaning. Codes that carry details are written `code:detail` (e.g. `dimension_out_of_range:width`).
 REVIEW_REASONS: dict[str, str] = {
     "unmapped_category": "The store's category is not in our category map, so the product has no category (and no default size).",
+    "category_conflict": 'The title names a different category from the one the store collection gave (e.g. `category_conflict:armchairs` for "Arlo Chair" in Sofas). The category is NOT changed; fix it with `set-category`, which clears this reason.',
     "missing_description": "The page has no description.",
     "multiple_prices_in_field": "The price field held several amounts (a range, or sale plus original); the lowest was used.",
     "dimension_from_category_default": "Some or all sizes are estimates from `category_defaults` (detail: the axes).",

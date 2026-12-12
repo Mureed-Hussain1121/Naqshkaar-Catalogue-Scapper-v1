@@ -232,6 +232,8 @@ Indexes: `products(category_id)`, `products(store_id)`, `products(price)`, `prod
 - Map each store's category path to **our** category tree through `config/category_map/<store>.yaml` and the `store_category_map` table.
 - Unmapped categories are not dropped: store the product with `category_id = NULL`, add `review_reasons: ['unmapped_category']`, and log the unmapped path so we can extend the map.
 - `placement_type` comes from our category (not from the store).
+- **Stores list other things in a collection** (Habitt shows "Arlo Chair" in its Sofas grid). Each leaf in `config/categories.yaml` has `keywords`: the words a title uses for it. When a title names another category and none of its own, the product keeps the collection's category but gets `category_conflict:<suggested slug>` and `needs_review`. Words a whole family shares (`chair`, `table`) are listed in every member, so "Zen Chair" in Office Chairs is never flagged. Never re-file a product silently.
+- A person fixes a category with `set-category <id> <slug>`, which sets `category_source = 'manual'`. Scraping and reclean then pass that category INTO cleaning (`clean(..., category_override=...)`), so placement and default sizes follow it, and never overwrite it.
 
 ### 8.5 Deduplication
 - Unique key is `(store_id, source_product_id)`.
@@ -267,7 +269,7 @@ Supabase Storage, so a second image store had no reader.)
 - Compare new clean values with stored values; count each product as new / updated / unchanged.
 - Update `last_scraped_at` on every successful visit.
 - **Fields the scraper must never overwrite:**
-  - anything with `*_source = 'manual'` (dimensions edited by hand),
+  - anything with `*_source = 'manual'` (dimensions edited by hand, a category chosen by hand),
   - `model3d_url`, `model_status` (owned by the 3D pipeline).
 - If the primary image or the dimensions of a product that ALREADY has a model (`model_status != 'needs_model'`) changed, set `needs_model_refresh = true`. Do not touch the model fields themselves. A product still waiting for its first model has nothing to refresh.
 - `product_images` rows hold the SOURCE url only. A url that is still listed keeps its row (and id) across re-scrapes; images no longer listed are removed from the table.

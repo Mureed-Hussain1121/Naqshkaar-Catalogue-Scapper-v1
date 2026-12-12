@@ -240,8 +240,9 @@ def _process(
         with session_scope(engine) as session:
             if repo.save_raw(session, store_id, raw):
                 stats.raw_added += 1
+            override = repo.manual_category_slug(session, store_id, raw.source_product_id)
             try:
-                product = clean(raw, ctx)
+                product = clean(raw, ctx, category_override=override)
             except RecordRejected as exc:  # the raw record is kept; no product row is written
                 stats.rejected += 1
                 stats.reject_reasons.update(exc.reasons)
@@ -285,18 +286,21 @@ def reclean_store(
     ctx: CleaningContext,
     max_images: int,
     progress: Progress | None = None,
+    source_product_ids: list[str] | None = None,
 ) -> RecleanStats:
     """Re-run cleaning, validation and saving over the stored raw records. No page is fetched
-    and `last_scraped_at` is left alone. Manual dimensions and 3D fields stay protected."""
+    and `last_scraped_at` is left alone. Manual dimensions, manual categories and 3D fields stay
+    protected. `source_product_ids` limits it to those products."""
     emit = progress or (lambda outcome: None)
     stats = RecleanStats()
     with session_scope(engine) as session:
         store_id = repo.get_store(session, store_slug).id
         categories = repo.category_ids(session)
+        stmt = select(RawProductRow).where(RawProductRow.store_id == store_id)
+        if source_product_ids is not None:
+            stmt = stmt.where(RawProductRow.source_product_id.in_(source_product_ids))
         latest = session.scalars(
-            select(RawProductRow)
-            .where(RawProductRow.store_id == store_id)
-            .distinct(RawProductRow.source_product_id)
+            stmt.distinct(RawProductRow.source_product_id)
             .order_by(
                 RawProductRow.source_product_id,
                 RawProductRow.fetched_at.desc(),
@@ -309,8 +313,9 @@ def reclean_store(
         stats.processed += 1
         try:
             raw = RawProduct.model_validate(payload)
-            product = clean(raw, ctx)
             with session_scope(engine) as session:
+                override = repo.manual_category_slug(session, store_id, raw.source_product_id)
+                product = clean(raw, ctx, category_override=override)
                 saved = repo.save_product(
                     session, store_id, product, categories, max_images, touch_scraped_at=False
                 )

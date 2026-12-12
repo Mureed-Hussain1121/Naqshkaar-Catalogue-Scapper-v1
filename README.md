@@ -4,7 +4,7 @@ Collects buyable furniture from retailer websites (first: Habitt), cleans and no
 PostgreSQL, with links to its pictures on the store's site. Every product keeps the link to the retailer's page, so the app's
 "Buy" button sends the user to the real store.
 
-**Version 1.1.** This is the catalogue data layer only. The 3D studio, the API and the design environment are separate
+**Version 1.2.** This is the catalogue data layer only. The 3D studio, the API and the design environment are separate
 work; `docs/data_dictionary.md` describes the contract with the 3D pipeline.
 
 | Document | What it is |
@@ -46,7 +46,7 @@ python -m catalogue.cli db-check
 pytest
 ```
 
-`db-check` should show PostgreSQL connected, `pg_trgm extension: installed`, `Migration revision: 0003`, 9 tables and the row counts.
+`db-check` should show PostgreSQL connected, `pg_trgm extension: installed`, `Migration revision: 0004`, 9 tables and the row counts.
 `pytest` (about 520 tests) uses a separate database called `<your database>_test`, created automatically, so your data is never touched.
 If PostgreSQL is not running, the database tests are skipped, not failed.
 
@@ -78,6 +78,7 @@ python -m catalogue.cli scrape habitt --limit 20 --category Sofas            # s
 python -m catalogue.cli scrape habitt --limit 20 --category Sofas            # again: everything "unchanged"
 python -m catalogue.cli list-needs-review                                    # what should a person check?
 python -m catalogue.cli set-dimensions 7 -w 215 -d 92 -H 84                  # fix one size after checking the store page
+python -m catalogue.cli set-category 6 armchairs                             # a chair the store listed under Sofas
 python -m catalogue.cli report quality                                       # how good is the catalogue?
 python -m catalogue.cli scrape habitt --all                                  # the whole configured store
 ```
@@ -100,6 +101,7 @@ Run everything as `python -m catalogue.cli <command>`; add `-v` after `cli` for 
 | `reclean <store>` | Re-clean the saved raw records with your latest rules. Fetches nothing. |
 | `list-needs-review [--store S] [--limit N]` | Products that need a human look: id, size, reasons, store link. |
 | `set-dimensions <id> -w <cm> -d <cm> -H <cm>` | Record sizes checked by hand. The scraper never overwrites them. |
+| `set-category <id> <slug>` | File a product under the category you chose (e.g. a chair the store listed under Sofas). Never overwritten; sizes from category defaults are recomputed at once. |
 | `report quality [--store S] [--output FILE]` | Data-quality report (also saved to `reports/`). |
 | `sample-check [--n 20] [--seed N]` | Pick random products to verify by hand; writes a CSV to fill in. |
 | `sample-score <file.csv>` | Turn the filled CSV into accuracy figures with 95% confidence intervals. |
@@ -117,7 +119,7 @@ Exit codes of `scrape`: 0 success, 1 failed (e.g. robots.txt forbids it), 2 wron
 For every product: save the raw record, clean it, insert or update it, record its picture links. Each product is saved in its own
 transaction, so one failure never loses the others, and every run adds a row to `scrape_runs`.
 
-- **Never overwritten by the scraper:** sizes you set with `set-dimensions` (and the warnings that went with them), and the 3D pipeline's
+- **Never overwritten by the scraper:** sizes you set with `set-dimensions`, categories you set with `set-category` (and the warnings that went with them), and the 3D pipeline's
   `model3d_url` / `model_status`.
 - **3D refresh flag:** if the main picture or the size of a product that already has a 3D model changes, `needs_model_refresh` is set.
 - **Vanished products** become `is_active = false` (never deleted), and are reactivated if they return. Only after a complete healthy run.
@@ -175,7 +177,7 @@ is wide (18 of 20 correct means 70% to 97%): say so in the report, or check more
   `docker compose down -v` and start again (`-v` deletes the stored data).
 - **Special characters in the password** (`@ : / % #`) must be URL-encoded inside `DATABASE_URL`.
 - **`Store 'habitt' is not in the database`:** run `python -m catalogue.cli seed`.
-- **`Migration revision` is not 0003 / "column does not exist":** run `alembic upgrade head`.
+- **`Migration revision` is not 0004 / "column does not exist":** run `alembic upgrade head`.
 - **`scrape` says `robots.txt ... refusing to scrape`:** the site forbids our bot, or it could not be read (no internet, site down). Run `robots-check <url>`.
 - **A run ends `SUSPECT` (exit code 3):** it found nothing, many pages failed, far fewer products than before, or a category page could not be read (Habitt may have renamed a collection: fix its URL in `config/stores/habitt.yaml`). Nothing was marked inactive. Look at the notes
   printed under the summary; the site's layout may have changed (see "A selector broke" below).
@@ -198,7 +200,7 @@ Scheduling regular runs is described in `docs/pipeline.md`.
 ## 12. Project layout
 
 ```
-alembic/            database migrations (0001 schema, 0002 image upload tracking, 0003 removes it)
+alembic/            database migrations (0001 schema, 0002-0003 image upload tracking added then removed, 0004 manual categories)
 config/             stores, categories, default sizes, category maps (yaml)
 docs/               pipeline.md, data_dictionary.md, recon_habitt.md
 examples/           raw_product_sample.json for `clean-check`

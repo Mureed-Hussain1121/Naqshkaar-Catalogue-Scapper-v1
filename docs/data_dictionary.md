@@ -59,6 +59,7 @@ The catalogue: one clean row per product, with its link to the retailer, its siz
 | `description` | TEXT | yes |  |  |  | Cleaned plain-text description. |
 | `brand` | VARCHAR(100) | yes |  |  |  | Brand if known, otherwise the store's default. |
 | `category_id` | INTEGER | yes |  | FK to categories.id | R | Our category. Empty when the store's category could not be mapped (the product is then flagged `unmapped_category`). |
+| `category_source` | TEXT | no | `'scraped'` |  |  | `scraped`: the category comes from the store collection the product was found in. `manual`: chosen with `set-category`; scraping never changes it and uses it for placement and default sizes. |
 | `style` | VARCHAR(100) | yes |  |  |  | Style if the store's spec list names one. |
 | `color` | VARCHAR(100) | yes |  |  |  | Colour if the store's spec list names one. |
 | `material` | VARCHAR(100) | yes |  |  |  | Material if the store's spec list names one. |
@@ -195,6 +196,7 @@ Codes may carry a detail after a colon, e.g. `dimension_from_category_default:wi
 | Code | Meaning |
 |---|---|
 | `unmapped_category` | The store's category is not in our category map, so the product has no category (and no default size). |
+| `category_conflict` | The title names a different category from the one the store collection gave (e.g. `category_conflict:armchairs` for "Arlo Chair" in Sofas). The category is NOT changed; fix it with `set-category`, which clears this reason. |
 | `missing_description` | The page has no description. |
 | `multiple_prices_in_field` | The price field held several amounts (a range, or sale plus original); the lowest was used. |
 | `dimension_from_category_default` | Some or all sizes are estimates from `category_defaults` (detail: the axes). |

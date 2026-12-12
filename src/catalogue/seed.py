@@ -84,6 +84,13 @@ def flatten_categories(config_dir: Path) -> list[dict[str, Any]]:
                 raise SeedConfigError(
                     f"'{slug}': leaf category needs placement_type in {PLACEMENT_TYPES}"
                 )
+            keywords = node.get("keywords") or []
+            if keywords and children:
+                raise SeedConfigError(f"'{slug}': only leaf categories have keywords")
+            if not isinstance(keywords, list) or not all(
+                isinstance(k, str) and k.strip() for k in keywords
+            ):
+                raise SeedConfigError(f"'{slug}': keywords must be a list of words")
             flat.append(
                 {
                     "slug": slug,
@@ -91,6 +98,7 @@ def flatten_categories(config_dir: Path) -> list[dict[str, Any]]:
                     "parent_slug": parent_slug,
                     "placement_type": placement,
                     "is_leaf": not children,
+                    "keywords": tuple(k.strip() for k in keywords),
                 }
             )
             walk(children, slug)

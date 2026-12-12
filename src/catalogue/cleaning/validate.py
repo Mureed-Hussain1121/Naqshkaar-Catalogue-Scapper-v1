@@ -11,6 +11,7 @@ from decimal import Decimal
 
 # Reason codes (stored in products.review_reasons)
 UNMAPPED_CATEGORY = "unmapped_category"
+CATEGORY_CONFLICT = "category_conflict"  # followed by ":<slug the title points to>"
 MISSING_DESCRIPTION = "missing_description"
 MULTIPLE_PRICES = "multiple_prices_in_field"
 

@@ -61,6 +61,7 @@ flowchart LR
 | Rule | Why |
 |---|---|
 | Sizes set with `set-dimensions` are never overwritten, and their dimension warnings disappear. | A person checked them against the store. |
+| A title that names another category than the collection gives ("Arlo Chair" in Sofas) is flagged `category_conflict:<slug>`, never re-filed. A category set with `set-category` is never overwritten and drives placement and default sizes. | Stores mix products into collections; a person decides. |
 | `model3d_url` and `model_status` are never written by the scraper. | They belong to the 3D pipeline. |
 | `needs_model_refresh` is set only when the main picture or the size of a product that already has a model changes. | Tells the 3D pipeline to rebuild. |
 | Products that vanish become `is_active = false`, never deleted, and only after a complete healthy run. | A broken run must not empty the catalogue. |

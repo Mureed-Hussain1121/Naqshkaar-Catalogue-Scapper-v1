@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0
+
+**Categories a store got wrong**
+- Habitt lists other products in a collection ("Arlo Chair" and "Nora Coffee Table" in its Sofas grid), and the
+  scraper filed them all as sofas. A title that names another category, and none of the filed one's, now adds
+  `category_conflict:<suggested slug>` for review. The category is never changed silently. Matching uses new
+  `keywords` per category in `config/categories.yaml`.
+- `set-category <id> <slug>` files a product under the category a person chose (`category_source = 'manual'`,
+  migration 0004). Scraping and reclean keep it and use it for placement and default sizes; the product is
+  re-cleaned at once.
+
 ## 1.1.0
 
 **Pictures are links, not copies; four reliability fixes**
