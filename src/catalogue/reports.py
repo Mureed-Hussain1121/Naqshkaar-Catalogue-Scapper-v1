@@ -118,8 +118,6 @@ def collect_quality(session: Session, store: str | None = None) -> QualityReport
         f"""SELECT count(*) AS products,
                    count(*) FILTER (WHERE EXISTS (SELECT 1 FROM product_images i
                        WHERE i.product_id = p.id AND i.is_primary)) AS with_primary,
-                   count(*) FILTER (WHERE EXISTS (SELECT 1 FROM product_images i
-                       WHERE i.product_id = p.id AND i.is_primary AND i.cloudinary_url IS NOT NULL)) AS primary_uploaded,
                    COALESCE(avg((SELECT count(*) FROM product_images i WHERE i.product_id = p.id)), 0) AS avg_images,
                    count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM product_images i
                        WHERE i.product_id = p.id)) AS without_images
@@ -349,7 +347,6 @@ def _images_table(i: Row) -> str:
         ["Measure", "Products", "Share"],
         [
             ["With a primary image row", i["with_primary"], _pct(i["with_primary"], n)],
-            ["Primary image on Cloudinary", i["primary_uploaded"], _pct(i["primary_uploaded"], n)],
             ["Without any image", i["without_images"], _pct(i["without_images"], n)],
             ["Average images per product", f"{float(i['avg_images']):.1f}", "-"],
         ],

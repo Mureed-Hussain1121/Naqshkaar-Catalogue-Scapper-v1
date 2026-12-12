@@ -47,9 +47,6 @@ SCRAPED_FIELDS = (
 DIMENSION_FIELDS = ("width_cm", "depth_cm", "height_cm", "dimension_source", "dimension_confidence")
 DIMENSION_VALUE_FIELDS = ("width_cm", "depth_cm", "height_cm")
 
-IMAGE_FAILED_REASON = "image_upload_failed"  # set by the image step, not by cleaning
-MAX_UPLOAD_ATTEMPTS = 3
-
 MIN_CM = Decimal("0.5")
 MAX_CM = Decimal("600")
 
@@ -191,12 +188,6 @@ def upsert_product(
         session.flush()
         return UpsertResult("new", product.id)
 
-    if IMAGE_FAILED_REASON in (existing.review_reasons or []):
-        # Set by the image step, so the cleaning result does not know about it: keep it until
-        # the image is uploaded (refresh_image_review_flag removes it).
-        values["review_reasons"] = [*values["review_reasons"], IMAGE_FAILED_REASON]
-        values["needs_review"] = True
-
     if existing.dimension_source == "manual":
         # Hand-corrected sizes win. Dimension warnings no longer apply to this product, but
         # every other warning (unmapped category, missing description ...) still does.
@@ -255,7 +246,6 @@ class ImageSync:
     added: int = 0
     removed: int = 0
     primary_changed: bool = False
-    removed_public_ids: list[str] = field(default_factory=list)  # Cloudinary assets to delete
 
 
 def _url_hash(url: str) -> str:
@@ -265,8 +255,8 @@ def _url_hash(url: str) -> str:
 def sync_images(session: Session, product_id: int, urls: list[str], max_images: int) -> ImageSync:
     """Make product_images match `urls` (first = primary, at most `max_images`).
 
-    Rows are created with the SOURCE url only; Cloudinary fields stay empty until the upload
-    step (Sprint 5) fills them. Images that are no longer listed are removed."""
+    Rows record the SOURCE url of each picture; nothing is downloaded here. Images that are no
+    longer listed are removed."""
     desired: list[tuple[str, str]] = []
     seen: set[str] = set()
     for url in urls:
@@ -286,8 +276,6 @@ def sync_images(session: Session, product_id: int, urls: list[str], max_images: 
 
     for digest, row in list(existing.items()):
         if digest not in seen:
-            if row.cloudinary_public_id:
-                result.removed_public_ids.append(row.cloudinary_public_id)
             session.delete(row)
             del existing[digest]
             result.removed += 1
@@ -327,7 +315,6 @@ class SaveResult:
     images_added: int = 0
     images_removed: int = 0
     model_refresh_flagged: bool = False
-    removed_public_ids: list[str] = field(default_factory=list)
 
 
 def save_product(
@@ -364,133 +351,7 @@ def save_product(
         images_added=images.added,
         images_removed=images.removed,
         model_refresh_flagged=flagged,
-        removed_public_ids=images.removed_public_ids,
     )
-
-
-# ---------------------------------------------------------------- image upload state
-
-
-@dataclass
-class PendingImage:
-    id: int
-    product_id: int
-    store_slug: str
-    source_product_id: str
-    position: int
-    source_url: str
-    source_url_hash: str
-
-
-def pending_images(
-    session: Session,
-    *,
-    store_slug: str | None = None,
-    product_id: int | None = None,
-    max_attempts: int = MAX_UPLOAD_ATTEMPTS,
-    include_failed: bool = False,
-    limit: int | None = None,
-) -> list[PendingImage]:
-    """Images of ACTIVE products that are not on Cloudinary yet. Images that already failed
-    `max_attempts` times are skipped unless include_failed is set."""
-    stmt = (
-        select(ProductImage, Product.source_product_id, Store.slug)
-        .join(Product, Product.id == ProductImage.product_id)
-        .join(Store, Store.id == Product.store_id)
-        .where(ProductImage.cloudinary_url.is_(None), Product.is_active.is_(True))
-        .order_by(ProductImage.product_id, ProductImage.position)
-    )
-    if not include_failed:
-        stmt = stmt.where(ProductImage.upload_attempts < max_attempts)
-    if store_slug:
-        stmt = stmt.where(Store.slug == store_slug)
-    if product_id is not None:
-        stmt = stmt.where(ProductImage.product_id == product_id)
-    if limit is not None:
-        stmt = stmt.limit(limit)
-    return [
-        PendingImage(
-            img.id,
-            img.product_id,
-            slug,
-            source_id,
-            img.position,
-            img.source_url,
-            img.source_url_hash,
-        )
-        for img, source_id, slug in session.execute(stmt).all()
-    ]
-
-
-def mark_image_uploaded(
-    session: Session,
-    image_id: int,
-    *,
-    public_id: str,
-    url: str,
-    width: int | None,
-    height: int | None,
-) -> None:
-    image = session.get(ProductImage, image_id)
-    if image is None:  # the product was re-synced meanwhile and this image row is gone
-        return
-    image.cloudinary_public_id, image.cloudinary_url = public_id, url
-    image.width_px, image.height_px = width, height
-    image.upload_attempts += 1
-    image.last_upload_error = None
-
-
-def mark_image_failed(session: Session, image_id: int, error: str) -> None:
-    image = session.get(ProductImage, image_id)
-    if image is not None:
-        image.upload_attempts += 1
-        image.last_upload_error = error[:500]
-
-
-def refresh_image_review_flag(session: Session, product_id: int) -> bool:
-    """Add or remove the `image_upload_failed` warning: it applies while the PRIMARY image has
-    been tried and is still not on Cloudinary. Returns True if the product changed."""
-    product = session.get(Product, product_id)
-    if product is None:
-        return False
-    primary = session.scalar(
-        select(ProductImage).where(
-            ProductImage.product_id == product_id, ProductImage.is_primary.is_(True)
-        )
-    )
-    failed = primary is not None and primary.cloudinary_url is None and primary.upload_attempts > 0
-    reasons = list(product.review_reasons or [])
-    if failed and IMAGE_FAILED_REASON not in reasons:
-        product.review_reasons = [*reasons, IMAGE_FAILED_REASON]
-        product.needs_review = True
-        return True
-    if not failed and IMAGE_FAILED_REASON in reasons:
-        reasons.remove(IMAGE_FAILED_REASON)
-        product.review_reasons = reasons
-        product.needs_review = bool(reasons)
-        return True
-    return False
-
-
-def image_status_counts(
-    session: Session, max_attempts: int = MAX_UPLOAD_ATTEMPTS
-) -> dict[str, int]:
-    """uploaded / pending (will be tried) / gave_up (failed max_attempts times)."""
-
-    def count(*conditions) -> int:
-        return (
-            session.scalar(select(func.count()).select_from(ProductImage).where(*conditions)) or 0
-        )
-
-    return {
-        "uploaded": count(ProductImage.cloudinary_url.is_not(None)),
-        "pending": count(
-            ProductImage.cloudinary_url.is_(None), ProductImage.upload_attempts < max_attempts
-        ),
-        "gave_up": count(
-            ProductImage.cloudinary_url.is_(None), ProductImage.upload_attempts >= max_attempts
-        ),
-    }
 
 
 # ---------------------------------------------------------------- discontinued products

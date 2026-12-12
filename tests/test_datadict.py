@@ -5,7 +5,6 @@ import inspect
 from catalogue import datadict
 from catalogue.cleaning import dimensions, validate
 from catalogue.config import PROJECT_ROOT
-from catalogue.db import repository as repo
 from catalogue.db.models import Base
 
 
@@ -54,7 +53,6 @@ def test_every_review_reason_code_in_the_code_is_documented():
         or n in ("UNMAPPED_CATEGORY", "MISSING_DESCRIPTION", "MULTIPLE_PRICES")
     }
     codes = {c for c in codes if isinstance(c, str)}
-    codes.add(repo.IMAGE_FAILED_REASON)
     assert len(codes) >= 12
     assert codes <= set(datadict.REVIEW_REASONS), codes - set(datadict.REVIEW_REASONS)
     assert set(datadict.REVIEW_REASONS) <= codes, "a documented reason no longer exists in the code"

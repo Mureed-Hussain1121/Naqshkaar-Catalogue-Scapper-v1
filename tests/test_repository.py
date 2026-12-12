@@ -326,17 +326,17 @@ def images(world):
     engine, _, _ = world
     with session_scope(engine) as s:
         return [
-            (i.source_url, i.position, i.is_primary, i.cloudinary_url)
+            (i.source_url, i.position, i.is_primary)
             for i in s.scalars(select(ProductImage).order_by(ProductImage.position))
         ]
 
 
-def test_images_are_stored_in_order_with_the_first_as_primary_and_no_cloudinary_data_yet(world):
+def test_images_are_stored_in_order_with_the_first_as_primary(world):
     save(world, make_clean(image_urls=["https://x/1.jpg", "https://x/2.jpg", "https://x/3.jpg"]))
     assert images(world) == [
-        ("https://x/1.jpg", 0, True, None),
-        ("https://x/2.jpg", 1, False, None),
-        ("https://x/3.jpg", 2, False, None),
+        ("https://x/1.jpg", 0, True),
+        ("https://x/2.jpg", 1, False),
+        ("https://x/3.jpg", 2, False),
     ]
 
 
@@ -361,32 +361,34 @@ def test_reordering_images_moves_the_primary_without_breaking_the_unique_rule(wo
     save(world, make_clean(image_urls=["https://x/1.jpg", "https://x/2.jpg"]))
     save(world, make_clean(image_urls=["https://x/2.jpg", "https://x/1.jpg"]))
     assert images(world) == [
-        ("https://x/2.jpg", 0, True, None),
-        ("https://x/1.jpg", 1, False, None),
+        ("https://x/2.jpg", 0, True),
+        ("https://x/1.jpg", 1, False),
     ]
 
 
-def test_existing_cloudinary_data_survives_a_resync(world):
+def test_a_picture_that_stays_keeps_its_row_across_a_resync(world):
+    """Re-scraping must not churn rows: a URL that is still listed keeps its id, so anything the
+    3D studio recorded against that picture still points at the same picture."""
     engine, _, _ = world
-    save(world, make_clean())
+    save(world, make_clean(image_urls=["https://habitt.com/a.jpg", "https://habitt.com/b.jpg"]))
     with session_scope(engine) as s:
-        s.execute(
-            text(
-                "UPDATE product_images SET cloudinary_url='https://res.cloudinary.com/x/1.jpg', cloudinary_public_id='p/1'"
-            )
-        )
-    save(
+        before = {
+            i.source_url: i.id for i in s.scalars(select(ProductImage))
+        }
+    result = save(
         world,
         make_clean(
             image_urls=[
                 "https://habitt.com/a.jpg",
-                "https://habitt.com/b.jpg",
                 "https://habitt.com/c.jpg",
             ]
         ),
     )
-    rows = images(world)
-    assert [r[3] for r in rows] == ["https://res.cloudinary.com/x/1.jpg"] * 2 + [None]
+    with session_scope(engine) as s:
+        after = {i.source_url: i.id for i in s.scalars(select(ProductImage))}
+    assert after["https://habitt.com/a.jpg"] == before["https://habitt.com/a.jpg"]
+    assert "https://habitt.com/b.jpg" not in after
+    assert (result.images_added, result.images_removed) == (1, 1)
 
 
 # ---------------------------------------------------------------- inactive products

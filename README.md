@@ -1,10 +1,10 @@
 # Naqshkaar Catalogue Scraper
 
 Collects buyable furniture from retailer websites (first: Habitt), cleans and normalises it, and stores it in
-PostgreSQL with its pictures on Cloudinary. Every product keeps the link to the retailer's page, so the app's
+PostgreSQL, with links to its pictures on the store's site. Every product keeps the link to the retailer's page, so the app's
 "Buy" button sends the user to the real store.
 
-**Version 1.0.** This is the catalogue data layer only. The 3D pipeline, the API and the design environment are separate
+**Version 1.1.** This is the catalogue data layer only. The 3D studio, the API and the design environment are separate
 work; `docs/data_dictionary.md` describes the contract with the 3D pipeline.
 
 | Document | What it is |
@@ -19,7 +19,6 @@ work; `docs/data_dictionary.md` describes the contract with the 3D pipeline.
 ## 1. Requirements
 - Python 3.11 or newer
 - Docker Desktop (runs PostgreSQL)
-- A free Cloudinary account (only for pictures; everything else works without it)
 
 ## 2. Setup (once)
 
@@ -28,7 +27,6 @@ work; `docs/data_dictionary.md` describes the contract with the 3D pipeline.
 cp .env.example .env            # Windows (cmd): copy .env.example .env
 #    Edit .env: choose a POSTGRES_PASSWORD and use the SAME password inside DATABASE_URL.
 #    Put a real team email in USER_AGENT (shown to the shops you scrape).
-#    Add the three CLOUDINARY_* values from your Cloudinary dashboard (see section 7).
 
 # 2. Start PostgreSQL 17 (wait until it says "healthy")
 docker compose up -d
@@ -48,7 +46,7 @@ python -m catalogue.cli db-check
 pytest
 ```
 
-`db-check` should show PostgreSQL connected, `pg_trgm extension: installed`, `Migration revision: 0002`, 9 tables and the row counts.
+`db-check` should show PostgreSQL connected, `pg_trgm extension: installed`, `Migration revision: 0003`, 9 tables and the row counts.
 `pytest` (about 520 tests) uses a separate database called `<your database>_test`, created automatically, so your data is never touched.
 If PostgreSQL is not running, the database tests are skipped, not failed.
 
@@ -76,7 +74,7 @@ python -m catalogue.cli scrape habitt --dry-run --limit 5 --category Sofas
 
 ```bash
 python -m catalogue.cli scrape habitt --dry-run --limit 5 --category Sofas   # look first, saves nothing
-python -m catalogue.cli scrape habitt --limit 20 --category Sofas            # save 20 sofas (and upload their pictures)
+python -m catalogue.cli scrape habitt --limit 20 --category Sofas            # save 20 sofas
 python -m catalogue.cli scrape habitt --limit 20 --category Sofas            # again: everything "unchanged"
 python -m catalogue.cli list-needs-review                                    # what should a person check?
 python -m catalogue.cli set-dimensions 7 -w 215 -d 92 -H 84                  # fix one size after checking the store page
@@ -98,12 +96,10 @@ Run everything as `python -m catalogue.cli <command>`; add `-v` after `cli` for 
 | `db-check` | Connection, extension, migration revision, tables, row counts, image counts. |
 | `robots-check <url>` | What a site's robots.txt allows for our bot, its crawl delay and sitemaps. |
 | `scrape <store> --dry-run [--limit N] [--category X] [--json]` | Fetch, clean and print. Saves nothing. Default limit 5. |
-| `scrape <store> --limit N` or `--all` `[--category X] [--no-images]` | Real run. Needs `--limit` or `--all`. Only `--all` without `--category` may mark vanished products inactive. |
+| `scrape <store> --limit N` or `--all` `[--category X] [--cache]` | Real run. Needs `--limit` or `--all`. Only `--all` without `--category` may mark vanished products inactive. Always fetches live pages unless you add `--cache`. |
 | `reclean <store>` | Re-clean the saved raw records with your latest rules. Fetches nothing. |
 | `list-needs-review [--store S] [--limit N]` | Products that need a human look: id, size, reasons, store link. |
 | `set-dimensions <id> -w <cm> -d <cm> -H <cm>` | Record sizes checked by hand. The scraper never overwrites them. |
-| `upload-test <image-url>` | Upload one image to Cloudinary (folder `catalogue/_test`) to prove the credentials work. |
-| `upload-images [--store S] [--limit N] [--include-failed]` | Upload every picture not on Cloudinary yet. Safe to repeat. |
 | `report quality [--store S] [--output FILE]` | Data-quality report (also saved to `reports/`). |
 | `sample-check [--n 20] [--seed N]` | Pick random products to verify by hand; writes a CSV to fill in. |
 | `sample-score <file.csv>` | Turn the filled CSV into accuracy figures with 95% confidence intervals. |
@@ -112,51 +108,36 @@ Run everything as `python -m catalogue.cli <command>`; add `-v` after `cli` for 
 | `save-fixture <url> <name>` | Save one real page into `tests/fixtures/` for the tests. |
 | `alembic upgrade head` | Apply database migrations (run it after every update of the project). |
 
-Exit codes of `scrape`: 0 success, 1 failed (e.g. robots.txt forbids it), 2 wrong usage, 3 suspect (the run looks wrong).
+Exit codes of `scrape`: 0 success, 1 failed (e.g. robots.txt forbids it), 2 wrong usage, 3 suspect (the run looks wrong, or a category page could not be read).
+
+`--dry-run` reuses pages saved in `.cache/http` so you can repeat it while tuning; a real run always fetches live pages so prices and stock are current. `--cache` / `--no-cache` override either. Cached pages expire after 24 hours.
 
 ## 6. What a run does, and what it never overwrites
 
-For every product: save the raw record, clean it, insert or update it, sync its pictures. Each product is saved in its own
+For every product: save the raw record, clean it, insert or update it, record its picture links. Each product is saved in its own
 transaction, so one failure never loses the others, and every run adds a row to `scrape_runs`.
 
 - **Never overwritten by the scraper:** sizes you set with `set-dimensions` (and the warnings that went with them), and the 3D pipeline's
   `model3d_url` / `model_status`.
 - **3D refresh flag:** if the main picture or the size of a product that already has a 3D model changes, `needs_model_refresh` is set.
 - **Vanished products** become `is_active = false` (never deleted), and are reactivated if they return. Only after a complete healthy run.
-- **Suspect runs** (nothing found, more than 30% failures, or a complete run finding under half of the known products) mark nothing inactive.
+- **Suspect runs** (nothing found, more than 30% failures, a complete run finding under half of the known products, or a category page that could not be read) mark nothing inactive.
 - **Rejected vs flagged:** a missing title, price, link, image or id rejects the record; everything doubtful (estimated size, unmapped category,
   missing description ...) saves it with `needs_review` and a reason code. See `docs/data_dictionary.md`.
 
 Details and the reasoning are in `docs/pipeline.md`.
 
-## 7. Cloudinary (pictures)
+## 7. Pictures
 
-One-time setup:
-1. Create a free account at cloudinary.com.
-2. From the dashboard copy **Cloud name**, **API Key**, **API Secret** into your local `.env` (never into Git or a chat):
-   ```
-   CLOUDINARY_CLOUD_NAME=your-cloud-name
-   CLOUDINARY_API_KEY=123456789012345
-   CLOUDINARY_API_SECRET=your-secret
-   ```
-3. Check them: `python -m catalogue.cli upload-test <any real image link>`. It prints the original, a thumbnail and a medium URL: open them.
+The scraper **records links to each product's pictures; it downloads none of them.** For every product it keeps up to
+`MAX_IMAGES_PER_PRODUCT` (default 6) picture links in `product_images`, in page order, the first being the main picture.
 
-How it works:
-- Right after a product is saved, its pending pictures (at most `MAX_IMAGES_PER_PRODUCT`, default 6) are uploaded. **Cloudinary downloads each picture itself
-  from the retailer's image server**, so those requests do not go through our politeness delay.
-- Each picture gets a permanent name `catalogue/<store>/<product>/<position>-<hash>`; repeating an upload is harmless and a replaced picture can never be
-  confused with the old one. The old copy is deleted from Cloudinary.
-- Thumbnails are not stored. Build them from the stored URL:
-  ```python
-  from catalogue.images.cloudinary_service import thumbnail_url, medium_url
+They are kept for the 3D studio: image-to-3D engines such as TRELLIS rebuild hidden sides better from 2-4 views, so a person
+picks the best views there. The studio downloads only the pictures it uses, and when a product is published it uploads ONE
+thumbnail to Supabase Storage, where the Naqshkaar app reads it.
 
-  thumbnail_url(row.cloudinary_url)  # 300x300, cropped to fill, best format and quality
-  medium_url(row.cloudinary_url, 800)  # whole picture, at most 800 px wide
-  ```
-- A failed upload never fails the product. Temporary problems are retried 3 times; a picture Cloudinary refuses is not retried; after 3 failed runs it is
-  skipped until `upload-images --include-failed`. If the MAIN picture is not on Cloudinary, the product carries `image_upload_failed` until it is.
-- Wrong credentials stop all uploading at once with a clear message; scraping continues and the pictures wait as "pending".
-- Without credentials, pictures are saved as links and wait; run `upload-images` once they are set.
+(Up to version 1.0 every picture was copied to Cloudinary. That was removed in 1.1; `alembic upgrade head` drops the old
+columns. Your existing Cloudinary account and files are not touched and can be deleted.)
 
 ## 8. Reports and measuring accuracy
 
@@ -184,7 +165,7 @@ is wide (18 of 20 correct means 70% to 97%): say so in the report, or check more
 | `config/categories.yaml` | Our category tree and each leaf's `placement_type` (floor / wall / ceiling / surface). |
 | `config/category_defaults.yaml` | Approximate fallback size in cm per category, used only when a product has no dimensions. Edit freely. |
 | `config/category_map/habitt.yaml` | Habitt category names that do not match ours, mapped to our slugs. |
-| `.env` | Database URL, Cloudinary credentials, User-Agent, default delay, images per product. |
+| `.env` | Database URL, User-Agent, default delay, picture links kept per product. |
 
 ## 10. Troubleshooting
 
@@ -194,14 +175,12 @@ is wide (18 of 20 correct means 70% to 97%): say so in the report, or check more
   `docker compose down -v` and start again (`-v` deletes the stored data).
 - **Special characters in the password** (`@ : / % #`) must be URL-encoded inside `DATABASE_URL`.
 - **`Store 'habitt' is not in the database`:** run `python -m catalogue.cli seed`.
-- **`Migration revision` is not 0002 / "column does not exist":** run `alembic upgrade head`.
+- **`Migration revision` is not 0003 / "column does not exist":** run `alembic upgrade head`.
 - **`scrape` says `robots.txt ... refusing to scrape`:** the site forbids our bot, or it could not be read (no internet, site down). Run `robots-check <url>`.
-- **A run ends `SUSPECT` (exit code 3):** it found nothing, many pages failed, or far fewer products than before. Nothing was marked inactive. Look at the notes
+- **A run ends `SUSPECT` (exit code 3):** it found nothing, many pages failed, far fewer products than before, or a category page could not be read (Habitt may have renamed a collection: fix its URL in `config/stores/habitt.yaml`). Nothing was marked inactive. Look at the notes
   printed under the summary; the site's layout may have changed (see "A selector broke" below).
-- **`refused our credentials` (Cloudinary):** check the three values in `.env`; the cloud name is case-sensitive. `Cloudinary is not configured` means one is empty.
 - **A selector broke / prices or sizes suddenly empty:** save the page (`save-fixture`), compare it with the saved fixtures, fix only the adapter, add the page as a
   new fixture with a test. Run `scrape --dry-run --limit 5` to confirm.
-- A picture deleted by hand in the Cloudinary media library is not noticed by the scraper. Avoid deleting assets under `catalogue/` manually.
 
 ## 11. Database backup and restore
 
@@ -219,7 +198,7 @@ Scheduling regular runs is described in `docs/pipeline.md`.
 ## 12. Project layout
 
 ```
-alembic/            database migrations (0001 schema, 0002 image upload tracking)
+alembic/            database migrations (0001 schema, 0002 image upload tracking, 0003 removes it)
 config/             stores, categories, default sizes, category maps (yaml)
 docs/               pipeline.md, data_dictionary.md, recon_habitt.md
 examples/           raw_product_sample.json for `clean-check`
@@ -234,6 +213,5 @@ src/catalogue/
   core/             fetcher.py, extractors.py, runner.py, dryrun.py, urls.py, logging.py
   cleaning/         price.py, dimensions.py, text.py, categories.py, validate.py, pipeline.py
   adapters/         base.py, registry.py, habitt.py
-  images/           cloudinary_service.py, pipeline.py
 tests/              pytest; fixtures/habitt holds the page fixtures (synthetic until you save real ones)
 ```

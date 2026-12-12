@@ -5,7 +5,8 @@ Features (SKILL.md section 11):
   * minimum delay between requests to the same host (and the site's Crawl-delay if larger)
   * retries with exponential backoff on timeouts, connection errors, 429 and 5xx
   * robots.txt is fetched once per host and respected (fail-closed if it cannot be read)
-  * optional on-disk cache of successful responses, for development
+  * optional on-disk cache of successful responses, for development (entries expire, so a
+    cached page can never quietly stand in for a live one for ever)
 """
 
 from __future__ import annotations
@@ -85,6 +86,7 @@ class Fetcher:
         backoff_max: float = 60.0,
         respect_robots: bool = True,
         cache_dir: Path | None = None,
+        cache_max_age_seconds: float | None = 86_400.0,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
@@ -96,6 +98,7 @@ class Fetcher:
         self.backoff_max = backoff_max
         self.respect_robots = respect_robots
         self.cache_dir = Path(cache_dir) if cache_dir else None
+        self.cache_max_age_seconds = cache_max_age_seconds
         self._sleep = sleep
         self._clock = clock
         self._last_request: dict[str, float] = {}
@@ -297,6 +300,10 @@ class Fetcher:
             return None
         try:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            if self.cache_max_age_seconds is not None and meta.get("fetched_at"):
+                age = (datetime.now(UTC) - datetime.fromisoformat(meta["fetched_at"])).total_seconds()
+                if age > self.cache_max_age_seconds:
+                    return None  # too old to stand in for the live page
             return FetchResult(
                 url=meta["final_url"],
                 status_code=meta["status_code"],
@@ -305,7 +312,7 @@ class Fetcher:
                 headers=meta.get("headers", {}),
                 from_cache=True,
             )
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError):
             return None  # unreadable cache entry: treat as a miss
 
     def _cache_write(self, url: str, result: FetchResult) -> None:

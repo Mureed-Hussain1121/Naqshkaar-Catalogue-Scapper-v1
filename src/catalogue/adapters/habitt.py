@@ -50,6 +50,7 @@ class HabittAdapter:
     def __init__(self, config: StoreConfig):
         self.config = config
         self._category_hints: dict[str, list[str]] = {}
+        self.discovery_warnings: list[str] = []
 
     # ------------------------------------------------------------------ discovery
 
@@ -73,6 +74,7 @@ class HabittAdapter:
         return found
 
     def discover_product_urls(self, fetcher: Fetcher, *, limit: int | None = None) -> Iterator[str]:
+        self.discovery_warnings = []
         yielded: set[str] = set()
         for collection in self.config.collections:
             if not collection.enabled:
@@ -89,6 +91,11 @@ class HabittAdapter:
                 except FetchError as exc:
                     if exc.status_code is None:
                         raise  # no HTTP answer at all: the network is down, so stop instead of retrying 17 times
+                    # Carry on with the other collections, but remember that this one is incomplete:
+                    # the products behind it were never seen and must not be treated as gone.
+                    self.discovery_warnings.append(
+                        f"{collection.category}: {url} failed ({exc}); its products were not seen"
+                    )
                     event(log, "collection page failed, moving on", url=url, problem=str(exc))
                     break
                 new = [u for u in self.product_links(html) if u not in seen_here]

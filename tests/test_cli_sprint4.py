@@ -119,3 +119,21 @@ def test_reclean_command(cli_db):
     )
     unknown = runner.invoke(app, ["reclean", "nope"])
     assert unknown.exit_code == 2 and "not in the database" in unknown.output
+
+
+def test_a_real_run_never_reuses_cached_pages_unless_asked_but_a_dry_run_does(cli_db, monkeypatch):
+    from catalogue import cli
+    from habitt_site import make_fetcher
+
+    asked = []
+
+    def build(delay=None, cache=None):
+        asked.append(cache)
+        return make_fetcher(cli_db)
+
+    monkeypatch.setattr(cli, "build_fetcher", build)
+    base = ["scrape", "habitt", "--limit", "1", "--category", "Sofas"]
+    for extra in (["--dry-run"], [], ["--cache"], ["--dry-run", "--no-cache"]):
+        result = runner.invoke(app, base + extra)
+        assert result.exit_code == 0, result.output
+    assert asked == [True, False, True, False]

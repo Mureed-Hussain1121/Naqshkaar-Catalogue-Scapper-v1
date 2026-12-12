@@ -12,7 +12,7 @@ Retailer websites (Habitt, ...)
         v
 raw_products ---> clean / normalise / validate ---> PostgreSQL: products, product_images
                                                         |            ^
-        Cloudinary: product images <--------------------+            |  (separate program, later)
+        (picture links only)                            |            |  (separate program)
                                                                      |  3D pipeline reads products and
                                                                      |  images by product id and writes
                                                                      +- model3d_url / model_status
@@ -32,8 +32,7 @@ flowchart LR
   E --> F{Valid?}
   F -- no --> G[Rejected: reasons listed,<br/>raw record kept]
   F -- yes --> H[Upsert product<br/>new / updated / unchanged]
-  H --> I[Sync image rows]
-  I --> J[Upload to Cloudinary]
+  H --> I[Record picture links]
 ```
 
 | Stage | Module | What it does |
@@ -43,7 +42,6 @@ flowchart LR
 | Extract | `core/extractors.py`, adapter | Structured data first (OpenGraph / JSON-LD / microdata), then the page text. Returns strings exactly as seen. |
 | Clean | `cleaning/` | Price, dimensions in cm, text, category, validation (section 3). |
 | Save | `db/repository.py` | One transaction per product; only changed columns are written; protected columns are never touched. |
-| Images | `images/` | Copies pictures to Cloudinary; a failed picture never fails the product. |
 | Run log | `core/runner.py` | One `scrape_runs` row per run, with a health verdict. |
 
 ## 3. Cleaning rules in short
@@ -66,7 +64,8 @@ flowchart LR
 | `model3d_url` and `model_status` are never written by the scraper. | They belong to the 3D pipeline. |
 | `needs_model_refresh` is set only when the main picture or the size of a product that already has a model changes. | Tells the 3D pipeline to rebuild. |
 | Products that vanish become `is_active = false`, never deleted, and only after a complete healthy run. | A broken run must not empty the catalogue. |
-| A run is `suspect` (and deactivates nothing) if it finds no products, if more than 30% of products fail, or if a complete run finds under half of the active products. | Detects layout changes and blocking. |
+| A run is `suspect` (and deactivates nothing) if it finds no products, if more than 30% of products fail, if a complete run finds under half of the active products, or if any category page could not be read. | Detects layout changes, blocking and renamed collections. A product behind an unreadable page was never seen, so it must not be treated as gone. |
+| A real run never reuses cached pages (unless `--cache`); cached pages expire after 24 hours. | Prices and stock must be today's. |
 | A run is `failed` if robots.txt cannot be read or forbids the pages. | Never scrape without permission to read the rules. |
 | A real run needs `--limit N` or `--all`. | A typo cannot start a huge scrape. |
 
@@ -79,7 +78,7 @@ Exit codes of `scrape`: 0 success, 1 failed, 2 wrong usage, 3 suspect.
 3. `src/catalogue/adapters/<store>.py`: a class with `discover_product_urls(fetcher, limit=None)` and `extract(url, fetcher) -> RawProduct`, registered in `adapters/registry.py`. Copy `habitt.py` as a starting point.
 4. `tests/fixtures/<store>/`: real saved pages (`save-fixture`) and tests against them.
 
-The core (`core/`, `cleaning/`, `db/`, `images/`) must not need changes. If it does, the core is wrong; fix the core.
+The core (`core/`, `cleaning/`, `db/`) must not need changes. If it does, the core is wrong; fix the core.
 Start with a recon of the store (robots.txt, how pages are built, where dimensions appear), like `docs/recon_habitt.md`.
 
 ## 6. Running it regularly
@@ -110,7 +109,7 @@ These are real and should be stated in the project report.
    `sample-check` / `sample-score` measure the real accuracy.
 5. **Categories** depend on the configured category pages; a product that is in none of them is never scraped.
 6. **No JavaScript rendering.** A store that builds its pages in the browser needs adapter work (Playwright is listed as an optional dependency, but no code uses it yet).
-7. **Cloudinary** downloads pictures directly from the retailer's image server (outside our delay), and assets deleted by hand in Cloudinary are not noticed.
+7. **Pictures are links, not copies.** The scraper stores where each picture is on the store's site. If the store changes or removes a picture before the 3D studio downloads it, the link breaks until the next scrape refreshes it.
 8. **Single process, one page at a time**, deliberately.
 9. **Currency** is read from the page, otherwise assumed to be PKR.
 10. **Legal and ethical use** (terms of service, permission from retailers) is the team's responsibility; the scraper only obeys robots.txt and keeps volume low.

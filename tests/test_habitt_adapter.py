@@ -360,3 +360,27 @@ def test_network_down_stops_discovery_at_once(config):
     ):
         list(adapter.discover_product_urls(fetcher))
     assert len(calls) == 2  # not one cycle per collection
+
+
+def test_an_unreadable_category_page_is_skipped_but_remembered(config):
+    """Discovery carries on past a broken category page, but records it: the products behind
+    that page were never seen, so the run must not treat them as gone."""
+    two = replace(
+        config,
+        collections=(
+            CollectionSpec(f"{BASE}/collections/double-beds", "Beds"),
+            CollectionSpec(f"{BASE}/collections/sofa-set-price-in-pakistan", "Sofas"),
+        ),
+    )
+    adapter = HabittAdapter(two)
+    site = FakeHabitt(broken={"/collections/double-beds"})
+    with make_fetcher(site) as fetcher:
+        urls = list(adapter.discover_product_urls(fetcher))
+    assert len(urls) == 4  # the sofas were still found
+    assert len(adapter.discovery_warnings) == 1
+    assert adapter.discovery_warnings[0].startswith("Beds: ")
+    assert "double-beds" in adapter.discovery_warnings[0]
+
+    with make_fetcher(FakeHabitt()) as fetcher:  # the next discovery starts with a clean slate
+        list(adapter.discover_product_urls(fetcher))
+    assert adapter.discovery_warnings == []

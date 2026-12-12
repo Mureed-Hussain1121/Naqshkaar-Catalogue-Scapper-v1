@@ -64,8 +64,6 @@ def configure_logging(level: str | int = "INFO", stream: TextIO | None = None) -
     from catalogue.config import get_settings
 
     settings = get_settings()
-    register_secret(settings.cloudinary_api_secret)
-    register_secret(settings.cloudinary_api_key)
     try:
         register_secret(unquote(urlsplit(settings.database_url).password or ""))
     except ValueError:

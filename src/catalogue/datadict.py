@@ -29,7 +29,7 @@ TABLES: dict[str, str] = {
     "category_defaults": "Typical size per leaf category, used only when a product has no dimensions.",
     "raw_products": "Exactly what an adapter extracted from a page, before any cleaning. A new row is added only when the content changed, so cleaning can be re-run (`reclean`) without fetching pages.",
     "products": "The catalogue: one clean row per product, with its link to the retailer, its size in cm, and the slots the 3D pipeline fills.",
-    "product_images": "The pictures of a product. Created from the store's image URL; the Cloudinary columns are filled by the upload step.",
+    "product_images": "Links to a product's pictures on the store's site, in order. Nothing is downloaded here; the 3D studio fetches the ones it needs.",
     "scrape_runs": "One row per scrape run: what was found, what changed and whether the run could be trusted.",
 }
 
@@ -147,17 +147,8 @@ DESCRIPTIONS: dict[str, dict[str, tuple[str, str]]] = {
         "product_id": ("R", "The product."),
         "source_url": ("R", "The picture's address on the store's site."),
         "source_url_hash": ("", "SHA-256 of `source_url`; identifies the picture."),
-        "cloudinary_public_id": ("", "Name of the picture on Cloudinary."),
-        "cloudinary_url": ("R", "Link to the picture on Cloudinary. Empty until uploaded."),
-        "width_px": ("R", "Picture width in pixels, as stored on Cloudinary."),
-        "height_px": ("R", "Picture height in pixels."),
         "position": ("R", "Order of the pictures, starting at 0."),
         "is_primary": ("R", "True for the main picture (position 0). Exactly one per product."),
-        "upload_attempts": (
-            "",
-            "How many times the upload was tried. After 3 failed tries the picture is skipped until `upload-images --include-failed`.",
-        ),
-        "last_upload_error": ("", "The last Cloudinary error, empty after a success."),
         "created_at": ("", "When the row was created."),
     },
     "scrape_runs": {
@@ -244,7 +235,6 @@ REVIEW_REASONS: dict[str, str] = {
     "multiple_dimension_sets": "The page lists several size sets (e.g. 2-seater and 3-seater); the first was used.",
     "dimension_conflict": "A labelled size contradicts an unlabelled one in the same text; the labelled one was used.",
     "dimension_axes_ambiguous": "Length, width and depth were all given, so the width/depth assignment is uncertain.",
-    "image_upload_failed": "The main picture could not be uploaded to Cloudinary. Removed automatically after a successful upload.",
 }
 
 # codes that REJECT a record (it is not saved as a product; the raw record is kept)
@@ -296,7 +286,7 @@ def render() -> str:
         "",
         "## Contract with the 3D pipeline",
         "",
-        "A product is ready for the pipeline when `is_active` is true and it has a primary image with a `cloudinary_url`.",
+        "A product is ready for the pipeline when `is_active` is true and it has a primary image row.",
         "The pipeline should pick products with `model_status = 'needs_model'` (first model) or `needs_model_refresh = true` "
         "(the picture or size changed), scale the model to `width_cm`, `depth_cm`, `height_cm`, put it on the floor, wall or "
         "ceiling according to `placement_type`, and then write `model3d_url`, `model_status` and set `needs_model_refresh` "

@@ -29,7 +29,7 @@ def test_db_check_command(cli_env):
     result = runner.invoke(app, ["db-check"])
     assert result.exit_code == 0, result.output
     assert "pg_trgm extension: installed" in result.output
-    assert "Migration revision: 0002" in result.output
+    assert "Migration revision: 0003" in result.output
     assert "stores=1" in result.output
 
 

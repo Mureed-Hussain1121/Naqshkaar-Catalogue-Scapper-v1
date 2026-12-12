@@ -1,6 +1,6 @@
 """Scrape a store into the database (SKILL.md sections 5, 10 and 11).
 
-discover -> fetch -> extract -> save raw -> clean -> validate -> upsert -> sync images
+discover -> fetch -> extract -> save raw -> clean -> validate -> upsert -> record image links
 
 * every product is saved in its OWN transaction: one bad product never loses the others
 * every run writes a `scrape_runs` row (counts, status, notes)
@@ -24,8 +24,6 @@ from catalogue.db import repository as repo
 from catalogue.db.models import RawProduct as RawProductRow
 from catalogue.db.models import Store
 from catalogue.db.session import session_scope
-from catalogue.images.cloudinary_service import CloudinaryService
-from catalogue.images.pipeline import delete_assets, upload_for_product
 from catalogue.schema import RawProduct
 
 log = get_logger("runner")
@@ -47,10 +45,6 @@ class RunStats:
     images_added: int = 0
     images_removed: int = 0
     model_refresh_flagged: int = 0
-    images_uploaded: int = 0
-    images_failed: int = 0
-    assets_deleted: int = 0
-    image_abort: str | None = None  # Cloudinary rejected the credentials; uploads stopped
     reject_reasons: Counter[str] = field(default_factory=Counter)
 
     @property
@@ -81,12 +75,17 @@ Progress = Callable[[Outcome], None]
 
 
 def judge_run(
-    stats: RunStats, *, active_before: int, complete: bool, discovery_error: str | None
+    stats: RunStats,
+    *,
+    active_before: int,
+    complete: bool,
+    discovery_error: str | None,
+    discovery_warnings: list[str] | None = None,
 ) -> tuple[str, list[str]]:
     """Decide whether a run can be trusted. Returns (status, notes)."""
     if discovery_error:
         return "failed", [f"discovery stopped: {discovery_error}"]
-    notes: list[str] = []
+    notes: list[str] = list(discovery_warnings or [])
     if stats.urls_found == 0:
         notes.append("no products found (layout change, wrong URLs or blocked?)")
     elif stats.failed / stats.urls_found > FAILURE_RATE_LIMIT:
@@ -110,7 +109,6 @@ def run_scrape(
     max_images: int,
     limit: int | None = None,
     complete: bool = False,
-    image_service: CloudinaryService | None = None,
     progress: Progress | None = None,
 ) -> RunResult:
     """Scrape `adapter`'s store into the database.
@@ -129,65 +127,89 @@ def run_scrape(
             session, store_id
         )  # committed now: the run is visible while running
 
-    discovery_error: str | None = None
-    urls = adapter.discover_product_urls(fetcher, limit=limit)
-    while True:
-        try:
-            url = next(urls)
-        except StopIteration:
-            break
-        except FetchError as exc:  # robots.txt problem, network down ...
-            discovery_error = str(exc)
-            break
-        except Exception as exc:  # noqa: BLE001 - never lose the run log to a surprise
-            discovery_error = f"{exc.__class__.__name__}: {exc}"
-            break
-        stats.urls_found += 1
-        seen_urls.add(url)
-        emit(
-            _process(
-                url, engine, adapter, fetcher, ctx, store_id, categories, max_images, stats,
-                seen_urls, image_service,
+    # From here the run row exists. Whatever happens, it must not be left saying 'running':
+    # a crash, Ctrl+C or an unforeseen bug closes it as failed before the error travels on.
+    try:
+        discovery_error: str | None = None
+        urls = adapter.discover_product_urls(fetcher, limit=limit)
+        while True:
+            try:
+                url = next(urls)
+            except StopIteration:
+                break
+            except FetchError as exc:  # robots.txt problem, network down ...
+                discovery_error = str(exc)
+                break
+            except Exception as exc:  # noqa: BLE001 - never lose the run log to a surprise
+                discovery_error = f"{exc.__class__.__name__}: {exc}"
+                break
+            stats.urls_found += 1
+            seen_urls.add(url)
+            emit(
+                _process(
+                    url, engine, adapter, fetcher, ctx, store_id, categories, max_images, stats,
+                    seen_urls,
+                )
+            )  # fmt: skip
+
+        # A category page we could not read means we never saw its products. The run then covers only
+        # part of the store, however healthy it looks, so it must not conclude that anything is gone.
+        discovery_warnings = list(getattr(adapter, "discovery_warnings", []) or [])
+        whole_store = complete and not discovery_warnings
+        status, notes = judge_run(
+            stats,
+            active_before=active_before,
+            complete=complete,
+            discovery_error=discovery_error,
+            discovery_warnings=discovery_warnings,
+        )
+        deactivated = 0
+        if whole_store and status == "success":
+            with session_scope(engine) as session:
+                deactivated = repo.mark_inactive(session, store_id, seen_urls)
+            if deactivated:
+                notes.append(f"{deactivated} product(s) no longer listed were marked inactive")
+        elif complete and discovery_warnings:
+            notes.append(
+                "products not seen were NOT marked inactive: some category pages could not be read"
             )
-        )  # fmt: skip
+        elif complete:
+            notes.append("products not seen were NOT marked inactive")
+        if stats.reject_reasons:
+            notes.append(
+                "rejected: " + ", ".join(f"{k} x{v}" for k, v in stats.reject_reasons.most_common())
+            )
 
-    status, notes = judge_run(
-        stats, active_before=active_before, complete=complete, discovery_error=discovery_error
-    )
-    deactivated = 0
-    if complete and status == "success":
         with session_scope(engine) as session:
-            deactivated = repo.mark_inactive(session, store_id, seen_urls)
-        if deactivated:
-            notes.append(f"{deactivated} product(s) no longer listed were marked inactive")
-    elif complete and status != "success":
-        notes.append("products not seen were NOT marked inactive")
-    if stats.image_abort:
-        notes.append(f"image uploads stopped: {stats.image_abort}")
-    elif stats.images_failed:
-        notes.append(
-            f"{stats.images_failed} image upload(s) failed; retry later with: upload-images"
-        )
-    if stats.reject_reasons:
-        notes.append(
-            "rejected: " + ", ".join(f"{k} x{v}" for k, v in stats.reject_reasons.most_common())
-        )
-
-    with session_scope(engine) as session:
-        repo.finish_run(
-            session,
-            run_id,
-            status=status,
-            urls_found=stats.urls_found,
-            new=stats.new,
-            updated=stats.updated,
-            unchanged=stats.unchanged,
-            failed=stats.failed,
-            flagged=stats.flagged,
-            notes="; ".join(notes),
-        )
-    event(log, "run finished", run_id=run_id, status=status, found=stats.urls_found)
-    return RunResult(run_id, status, stats, notes, deactivated)
+            repo.finish_run(
+                session,
+                run_id,
+                status=status,
+                urls_found=stats.urls_found,
+                new=stats.new,
+                updated=stats.updated,
+                unchanged=stats.unchanged,
+                failed=stats.failed,
+                flagged=stats.flagged,
+                notes="; ".join(notes),
+            )
+        event(log, "run finished", run_id=run_id, status=status, found=stats.urls_found)
+        return RunResult(run_id, status, stats, notes, deactivated)
+    except BaseException as exc:
+        with session_scope(engine) as session:
+            repo.finish_run(
+                session,
+                run_id,
+                status="failed",
+                urls_found=stats.urls_found,
+                new=stats.new,
+                updated=stats.updated,
+                unchanged=stats.unchanged,
+                failed=stats.failed,
+                flagged=stats.flagged,
+                notes=f"run aborted: {exc.__class__.__name__}: {exc}"[:4000],
+            )
+        raise
 
 
 def _process(
@@ -201,7 +223,6 @@ def _process(
     max_images: int,
     stats: RunStats,
     seen_urls: set[str],
-    image_service: CloudinaryService | None = None,
 ) -> Outcome:
     """Fetch, clean and save one product. Never raises: problems become an 'error' outcome."""
     try:
@@ -229,6 +250,9 @@ def _process(
     except SQLAlchemyError as exc:
         stats.errors += 1
         return Outcome("error", url, raw.title, f"database error: {str(exc).splitlines()[0]}")
+    except Exception as exc:  # noqa: BLE001 - a surprise in cleaning or saving costs one product,
+        stats.errors += 1      # never the whole run and its log
+        return Outcome("error", url, raw.title, f"{exc.__class__.__name__}: {exc}")
 
     setattr(stats, saved.action, getattr(stats, saved.action) + 1)
     stats.flagged += product.needs_review
@@ -236,35 +260,9 @@ def _process(
     stats.images_removed += saved.images_removed
     stats.model_refresh_flagged += saved.model_refresh_flagged
     detail = ", ".join(saved.changed) if saved.action == "updated" else ""
-    image_detail = _handle_images(engine, image_service, saved, stats)
-    if image_detail:
-        detail = (detail + " | " if detail else "") + image_detail
     if product.needs_review:
         detail = (detail + " | " if detail else "") + "review: " + ", ".join(product.review_reasons)
     return Outcome(saved.action, url, product.title, detail)
-
-
-def _handle_images(
-    engine: Engine, service: CloudinaryService | None, saved: repo.SaveResult, stats: RunStats
-) -> str:
-    """Delete Cloudinary copies of pictures that left the product, then upload what is pending.
-    Upload problems never fail the product; they are counted and reported."""
-    if service is None:
-        return ""
-    if saved.removed_public_ids:
-        stats.assets_deleted += delete_assets(service, saved.removed_public_ids)
-    if stats.image_abort is not None:
-        return ""
-    result = upload_for_product(engine, service, saved.product_id)
-    stats.images_uploaded += result.uploaded
-    stats.images_failed += result.failed
-    stats.image_abort = result.aborted
-    parts = []
-    if result.uploaded:
-        parts.append(f"{result.uploaded} image(s) uploaded")
-    if result.failed:
-        parts.append(f"{result.failed} image upload(s) FAILED")
-    return ", ".join(parts)
 
 
 # ---------------------------------------------------------------------------- reclean

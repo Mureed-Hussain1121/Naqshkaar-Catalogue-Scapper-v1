@@ -23,14 +23,6 @@ from catalogue.core.runner import Outcome, reclean_store, run_scrape
 from catalogue.db import repository as repo
 from catalogue.db.repository import StoreNotFound
 from catalogue.db.session import get_engine, session_scope
-from catalogue.images.cloudinary_service import (
-    CloudinaryConfigError,
-    CloudinaryService,
-    ImageUploadError,
-    medium_url,
-    thumbnail_url,
-)
-from catalogue.images.pipeline import upload_pending
 from catalogue.schema import RawProduct
 from catalogue.seed import SeedConfigError, count_rows, run_seed
 
@@ -44,17 +36,6 @@ def main(
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show progress logs."),
 ) -> None:
     configure_logging("INFO" if verbose else "WARNING")
-
-
-def build_image_service() -> CloudinaryService | None:
-    """The Cloudinary service from .env, or None if CLOUDINARY_* are not all set."""
-    return CloudinaryService.from_settings(get_settings())
-
-
-_NO_CLOUDINARY = (
-    "Cloudinary is not configured (CLOUDINARY_CLOUD_NAME / CLOUDINARY_API_KEY / "
-    "CLOUDINARY_API_SECRET in .env)."
-)
 
 
 def build_fetcher(delay: float | None = None, cache: bool | None = None) -> Fetcher:
@@ -135,12 +116,6 @@ def db_check() -> None:
         with session_scope(engine) as session:
             counts = count_rows(session)
         typer.echo("Rows: " + ", ".join(f"{k}={v}" for k, v in counts.items()))
-        try:
-            with session_scope(engine) as session:
-                images = repo.image_status_counts(session)
-            typer.echo("Images: " + ", ".join(f"{k}={v}" for k, v in images.items()))
-        except SQLAlchemyError:
-            typer.echo("Images: unknown (run alembic upgrade head)")
 
 
 @app.command("clean-check")
@@ -224,9 +199,10 @@ def scrape(
     json_out: bool = typer.Option(
         False, "--json", help="(dry-run) print cleaned products as JSON."
     ),
-    cache: bool = typer.Option(True, help="Cache downloaded pages in .cache/http while testing."),
-    images: bool = typer.Option(
-        True, "--images/--no-images", help="Upload product images to Cloudinary."
+    cache: bool = typer.Option(
+        None,
+        "--cache/--no-cache",
+        help="Reuse pages from .cache/http. Default: on for --dry-run, off for a real run.",
     ),
 ) -> None:
     """Scrape a store into the database (or, with --dry-run, just show what would be saved).
@@ -259,16 +235,20 @@ def scrape(
         )
         raise typer.Exit(code=2)
 
+    # A dry run is for tuning selectors, so repeating it should not hit the shop again. A real run
+    # must see today's prices and stock, so it never reuses a cached page unless asked to.
     if dry_run_flag:
-        _scrape_dry_run(adapter, context, limit if limit is not None else 5, json_out, cache)
+        _scrape_dry_run(
+            adapter, context, limit if limit is not None else 5, json_out,
+            cache if cache is not None else True,
+        )
     else:
         _scrape_real(
             adapter,
             context,
             limit,
             complete=all_products and category is None,
-            cache=cache,
-            images=images,
+            cache=cache if cache is not None else False,
         )
 
 
@@ -315,18 +295,9 @@ def _print_outcome(outcome: Outcome) -> None:
     typer.echo(line)
 
 
-def _scrape_real(
-    adapter, context, limit: int | None, *, complete: bool, cache: bool, images: bool = True
-) -> None:
+def _scrape_real(adapter, context, limit: int | None, *, complete: bool, cache: bool) -> None:
     settings = get_settings()
     engine = get_engine()
-    image_service = build_image_service() if images else None
-    if images and image_service is None:
-        typer.secho(
-            f"{_NO_CLOUDINARY} Images are saved as links only; run upload-images once it is set.",
-            fg=typer.colors.YELLOW,
-            err=True,
-        )
     scope = (
         "the whole store"
         if complete
@@ -345,7 +316,6 @@ def _scrape_real(
                 max_images=settings.max_images_per_product,
                 limit=limit,
                 complete=complete,
-                image_service=image_service,
                 progress=_print_outcome,
             )
     except StoreNotFound as exc:
@@ -363,13 +333,8 @@ def _scrape_real(
     typer.echo(
         f"\nRun #{result.run_id} {result.status.upper()}: {st.urls_found} product(s) found: {st.new} new, "
         f"{st.updated} updated, {st.unchanged} unchanged, {st.rejected} rejected, {st.errors} errors; "
-        f"{st.flagged} need review. Images: +{st.images_added} -{st.images_removed}."
+        f"{st.flagged} need review. Image links: +{st.images_added} -{st.images_removed}."
     )
-    if image_service is not None:
-        typer.echo(
-            f"Cloudinary: {st.images_uploaded} uploaded, {st.images_failed} failed, "
-            f"{st.assets_deleted} old image(s) deleted."
-        )
     if st.model_refresh_flagged:
         typer.echo(f"{st.model_refresh_flagged} product(s) flagged for a 3D model refresh.")
     for note in result.notes:
@@ -485,78 +450,6 @@ def list_needs_review_cmd(
     typer.echo(
         f"\n{len(rows)} shown. Fix a size with: python -m catalogue.cli set-dimensions <id> -w <cm> -d <cm> -H <cm>"
     )
-
-
-@app.command("upload-test")
-def upload_test(
-    image_url: str = typer.Argument(..., help="Any public image URL, e.g. a Habitt product image."),
-) -> None:
-    """Upload ONE image to Cloudinary (folder catalogue/_test) to check your credentials."""
-    service = build_image_service()
-    if service is None:
-        typer.secho(
-            f"{_NO_CLOUDINARY} Copy the three values from your Cloudinary dashboard.",
-            fg=typer.colors.RED,
-            err=True,
-        )
-        raise typer.Exit(code=2)
-    try:
-        result = service.upload_from_url(image_url, "catalogue/_test/upload-test", overwrite=True)
-    except (CloudinaryConfigError, ImageUploadError) as exc:
-        typer.secho(f"Upload failed: {exc}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=1) from exc
-    typer.echo(f"Uploaded OK ({result.width}x{result.height}px): {result.public_id}")
-    typer.echo(f"Original : {result.url}")
-    typer.echo(f"Thumbnail: {thumbnail_url(result.url)}")
-    typer.echo(f"Medium   : {medium_url(result.url)}")
-    typer.echo(
-        "Open the links in a browser. You may delete the folder catalogue/_test in your Cloudinary media library."
-    )
-
-
-@app.command("upload-images")
-def upload_images_cmd(
-    store: str = typer.Option(None, help="Only this store's products."),
-    limit: int = typer.Option(None, help="Upload at most this many images now."),
-    include_failed: bool = typer.Option(
-        False, "--include-failed", help="Also retry images that already failed several times."
-    ),
-) -> None:
-    """Upload every product image that is not on Cloudinary yet (safe to run repeatedly)."""
-    service = build_image_service()
-    if service is None:
-        typer.secho(f"{_NO_CLOUDINARY} Nothing was uploaded.", fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=2)
-    engine = get_engine()
-    try:
-        with session_scope(engine) as session:
-            before = repo.image_status_counts(session)
-        typer.echo(
-            f"Before: {before['uploaded']} uploaded, {before['pending']} pending, {before['gave_up']} gave up."
-        )
-        stats = upload_pending(
-            engine, service, store_slug=store, limit=limit, include_failed=include_failed
-        )
-        with session_scope(engine) as session:
-            after = repo.image_status_counts(session)
-    except SQLAlchemyError as exc:
-        typer.secho(f"Database error: {str(exc).splitlines()[0]}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=1) from exc
-    typer.echo(f"Uploaded {stats.uploaded}, failed {stats.failed}.")
-    for line in stats.errors[:10]:
-        typer.secho(f"  {line}", fg=typer.colors.YELLOW)
-    if len(stats.errors) > 10:
-        typer.echo(f"  ... and {len(stats.errors) - 10} more")
-    typer.echo(
-        f"After: {after['uploaded']} uploaded, {after['pending']} pending, {after['gave_up']} gave up."
-    )
-    if after["gave_up"]:
-        typer.echo(
-            "Images that failed 3 times are skipped; add --include-failed to try them again."
-        )
-    if stats.aborted:
-        typer.secho(stats.aborted, fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=1)
 
 
 def _reports_dir() -> Path:

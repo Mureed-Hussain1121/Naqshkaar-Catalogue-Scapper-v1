@@ -98,9 +98,6 @@ def cli_unseeded(db, test_url, monkeypatch):
     get_settings.cache_clear()
     site = FakeHabitt()
     monkeypatch.setattr(cli, "build_fetcher", lambda delay=None, cache=None: make_fetcher(site))
-    monkeypatch.setattr(
-        cli, "build_image_service", lambda: None
-    )  # no Cloudinary unless a test adds one
     yield site
     get_settings.cache_clear()
 

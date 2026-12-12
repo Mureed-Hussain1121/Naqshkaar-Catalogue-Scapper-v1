@@ -1,6 +1,6 @@
 ---
 name: catalogue-scraper
-description: Build and maintain the product-catalogue scraper for our interior-design FYP. Use this skill whenever the task involves scraping furniture/product data from retailer websites (Habitt and others), cleaning or normalising scraped fields (price, dimensions, categories), storing products in PostgreSQL, uploading product images to Cloudinary, writing a store adapter, or checking catalogue data quality. Use it even if the user only says "scraper", "catalogue", "adapter", "products table" or "scraped data".
+description: Build and maintain the product-catalogue scraper for our interior-design FYP. Use this skill whenever the task involves scraping furniture/product data from retailer websites (Habitt and others), cleaning or normalising scraped fields (price, dimensions, categories), storing products in PostgreSQL, recording product image links, writing a store adapter, or checking catalogue data quality. Use it even if the user only says "scraper", "catalogue", "adapter", "products table" or "scraped data".
 ---
 
 # Catalogue Scraper — Project Skill
@@ -13,7 +13,7 @@ How the catalogue is used downstream:
 
 - Products are **scraped from retailer websites** (first: Habitt; more stores later) and stored in **PostgreSQL**.
 - Every product keeps its **retailer URL** (`product_url`). In the app, the "Buy" button opens that URL on the real store. We never sell anything ourselves.
-- Product **images** are copied to **Cloudinary**. The database stores the Cloudinary URL and `public_id`.
+- Product **images** are recorded as links to the store's own pictures. The scraper downloads none of them. The 3D studio downloads the few a person picks for generation, and publishes ONE thumbnail per product to **Supabase Storage**, where the app reads it.
 - A **separate 3D pipeline** (built later, not part of this skill) reads our products and images by product `id`, generates GLB models, and writes `model3d_url` / `model_status` back. The scraper only has to leave good data for it.
 - The design environment scales each product to its **real dimensions**, so correct `width_cm / depth_cm / height_cm` matter a lot.
 
@@ -26,7 +26,7 @@ This is a long-running project, not a one-off demo. Prefer maintainable, tested,
 - Cleaning and normalising: price, dimensions (to cm), text, category mapping, deduplication.
 - Validation and data-quality flags (confidence, `needs_review`).
 - Saving raw and clean data in PostgreSQL (upsert, change detection, discontinued products).
-- Uploading product images to Cloudinary.
+- Recording each product's image links, in order, with the first as the main picture.
 - CLI to run scrapes, run logs, health checks, data-quality report.
 - Unit tests using saved HTML/JSON fixtures.
 
@@ -50,13 +50,12 @@ If a task seems to need something out of scope, stop and ask.
 | Models and validation | `pydantic` v2 |
 | Database | PostgreSQL 17 in Docker (named volume) |
 | DB access | `SQLAlchemy 2.x` + `psycopg` (v3), migrations with `Alembic` |
-| Images | Cloudinary Python SDK |
 | CLI | `typer` |
 | Config | `pydantic-settings` reading `.env` |
 | Tests | `pytest`, fixtures stored under `tests/fixtures/<store>/` |
 | Lint/format | `ruff` |
 
-Secrets (database URL, Cloudinary credentials) live only in `.env`, which is git-ignored. Provide `.env.example`.
+Secrets (the database URL) live only in `.env`, which is git-ignored. Provide `.env.example`.
 
 ## 4. Repository layout
 
@@ -89,8 +88,6 @@ catalogue-scraper/
 │   │   ├── text.py
 │   │   ├── categories.py         # store category → our category tree
 │   │   └── validate.py
-│   ├── images/
-│   │   └── cloudinary_service.py
 │   ├── cli.py
 │   ├── reports.py                # quality report (Sprint 6)
 │   ├── sampling.py               # sample-check and accuracy scoring (Sprint 6)
@@ -111,7 +108,7 @@ Adding a new store must mean: **one adapter file + one store config + one catego
 
 ```
 discover URLs → fetch → save raw → extract → clean/normalise → validate → upsert product
-                                                         └→ upload images to Cloudinary
+                                                         └→ record image links
 ```
 
 1. **Discover**: adapter yields product URLs from category pages/sitemap, following pagination.
@@ -121,7 +118,7 @@ discover URLs → fetch → save raw → extract → clean/normalise → validat
 5. **Clean/normalise**: shared `cleaning/` modules produce a `CleanProduct`.
 6. **Validate**: reject records missing essentials; flag suspicious ones.
 7. **Upsert**: insert or update by `(store_id, source_product_id)`.
-8. **Images**: upload new/changed images to Cloudinary, record them in `product_images`.
+8. **Images**: record the product's image links in `product_images` (nothing is downloaded).
 
 ## 6. Adapter contract
 
@@ -136,7 +133,7 @@ class BaseAdapter(Protocol):
 Rules for adapters:
 
 - A store's own category pages ("collections") are listed in `config/stores/<store>.yaml` together with the name of OUR category for each. The adapter hands that name to the cleaner as `category_path`, because breadcrumbs often name marketing groups ("Sale", "Prestige") instead of real categories.
-- Adapters only **find and extract**. They never clean, convert units, touch the database, or call Cloudinary.
+- Adapters only **find and extract**. They never clean, convert units or touch the database.
 - Extraction order, using the first method that gives the field:
   1. The site's own JSON endpoint/API (check the browser Network tab).
   2. JSON-LD / microdata / OpenGraph (`extruct`).
@@ -187,8 +184,7 @@ products
   UNIQUE (store_id, source_product_id)
 
 product_images
-  id, product_id, source_url, cloudinary_public_id, cloudinary_url,
-  width_px, height_px, position, is_primary, source_url_hash
+  id, product_id, source_url, position, is_primary, source_url_hash
   UNIQUE (product_id, source_url_hash)
 
 scrape_runs
@@ -245,18 +241,25 @@ Indexes: `products(category_id)`, `products(store_id)`, `products(price)`, `prod
 - **Hard fail** (record rejected, logged): no title, no price, no product URL, no usable image.
 - **Soft flag** (record saved with `needs_review=true` and reasons): low-confidence dimensions, out-of-range values, unmapped category, missing description.
 
-## 9. Images and Cloudinary
+## 9. Images
 
-- Download/upload every product image to Cloudinary via the SDK using the source URL. **Never rely on the store's image URL at runtime**; it may change or block hotlinking.
-- `public_id` pattern: `catalogue/{store_slug}/{source_product_id}/{position}-{hash8}` where `hash8` is the first 8 hex characters of the SHA-256 of the SOURCE url. Uploads use `overwrite=False`; the hash makes every distinct picture a distinct asset, so a replaced picture is never confused with the old one.
-- Idempotent: hash the source image URL (`source_url_hash`). If that hash already exists for the product, skip the upload. If the URL changed, upload the new one and keep the old row marked not primary or remove it deliberately.
-- First image = `is_primary = true` (position 0). Cap images per product (default 6).
-- Store both `cloudinary_public_id` and `cloudinary_url` (secure `https`). Build thumbnails with Cloudinary URL transformations at delivery time; do not store separate thumbnail files.
-- Record `width_px` and `height_px` from the upload response.
-- Failed image uploads must not fail the whole product. Temporary problems (network, 429, 5xx) are retried 3 times with exponential backoff; a refused image (400/404/406) is not retried; 401/403 raise a configuration error that stops ALL uploading for the run. `product_images.upload_attempts` and `last_upload_error` record what happened; an image that failed 3 times is skipped until `upload-images --include-failed`. While the PRIMARY image has been tried and is not on Cloudinary, the product carries `review_reasons: ['image_upload_failed']` (kept across re-scrapes, removed automatically on success). Having no usable source image at all is still a hard fail at cleaning time.
-- Images that leave a product are deleted from Cloudinary (best effort). A changed set of images counts as an update of the product and refreshes `updated_at`.
-- Thumbnails are never stored: they are built from the original with URL transformations (`thumbnail_url`, `medium_url`).
-- Credentials from `.env`: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
+The scraper **records where each picture is; it never downloads, copies or uploads one.** (Until
+version 1.1 every picture was copied to Cloudinary. That was removed: the app serves thumbnails from
+Supabase Storage, so a second image store had no reader.)
+
+- `product_images` holds each picture's store url, in page order, first = `is_primary` (position 0),
+  at most `MAX_IMAGES_PER_PRODUCT` (default 6). Duplicate urls are dropped. `source_url_hash` (SHA-256 of
+  the url) identifies a picture, so a url that stays keeps its row and id across re-scrapes.
+- The extra pictures are kept on purpose: image-to-3D engines such as TRELLIS take 1-4 views and
+  reconstruct hidden sides better from several. A person picks them in the 3D studio.
+- **Who downloads what:** the 3D studio downloads the pictures selected for a generation job. On
+  publish, it converts the main picture to `.webp` and uploads it to Supabase Storage as
+  `thumbnails/<category>/<slug>.webp`. The scraper is not involved in either.
+- **The app never reads a store's image url.** It reads Supabase Storage. Store urls may change or
+  block hotlinking; that only matters between scraping and generation, and re-scraping refreshes them.
+- A changed set of image links counts as an update of the product and refreshes `updated_at`. A changed
+  primary picture on a product that already has a model sets `needs_model_refresh` (§10).
+- Having no usable source image is still a hard fail at cleaning time (§8.6).
 
 ## 10. Persistence rules
 
@@ -267,10 +270,10 @@ Indexes: `products(category_id)`, `products(store_id)`, `products(price)`, `prod
   - anything with `*_source = 'manual'` (dimensions edited by hand),
   - `model3d_url`, `model_status` (owned by the 3D pipeline).
 - If the primary image or the dimensions of a product that ALREADY has a model (`model_status != 'needs_model'`) changed, set `needs_model_refresh = true`. Do not touch the model fields themselves. A product still waiting for its first model has nothing to refresh.
-- `product_images` rows are created by the scraper with the SOURCE url only; the Cloudinary columns are filled by the upload step. Images no longer listed are removed from the table.
+- `product_images` rows hold the SOURCE url only. A url that is still listed keeps its row (and id) across re-scrapes; images no longer listed are removed from the table.
 - Raw records: a new `raw_products` row is added only when the content changed since the last saved version.
 - Each product is saved in its own transaction; one failing product never rolls back the others.
-- A run is `suspect` (and deactivates nothing) when it finds no products, when more than 30% of products are rejected or fail, or when a complete run finds fewer than 50% of the products that are active in the database. A run whose discovery stops (robots.txt unreadable or disallowed, network down) is `failed`.
+- A run is `suspect` (and deactivates nothing) when it finds no products, when more than 30% of products are rejected or fail, when a complete run finds fewer than 50% of the products that are active in the database, or when any category page could not be read (its products were never seen, so they must not be treated as gone). Adapters report unreadable category pages in `discovery_warnings`. A run whose discovery stops (robots.txt unreadable or disallowed, network down) is `failed`.
 - Only a COMPLETE run (`--all`, no `--category`, no `--limit`) may deactivate products. CLI exit codes: 0 success, 1 failed, 2 bad usage, 3 suspect.
 - After a **complete** category/store run, products not seen in that run are set `is_active = false` (never deleted). Do this only if the run finished without a high failure rate (see §11).
 - Every run writes a `scrape_runs` row.
@@ -281,7 +284,7 @@ Indexes: `products(category_id)`, `products(store_id)`, `products(price)`, `prod
 - Default delay 1–2 s between requests per store (configurable per store), single-threaded or very low concurrency.
 - Send a clear User-Agent identifying the project, e.g. `FYP-Catalogue-Bot/1.0 (contact: <team email>)`.
 - Retry transient errors (429, 5xx, timeouts) with exponential backoff; give up after a configured number of attempts.
-- Cache fetched pages locally in development so selectors can be tuned without re-hitting the site.
+- Cache fetched pages locally in development so selectors can be tuned without re-hitting the site. The cache is ON by default for `--dry-run` and OFF for a real run (a real run must see today's prices and stock); entries expire after 24 hours either way.
 - **Layout-change detection:** if a run returns 0 products, or a normally-filled field (title, price, image) is empty for more than 30% of products, mark the run `suspect`, skip the "mark inactive" step, and print a warning.
 - Never log secrets.
 - The scraper is for academic/project use. Keep volume modest and mention source store in the data (`stores` table).
@@ -304,7 +307,6 @@ Do not implement anything about 3D beyond these columns.
 - Unit-test cleaning functions with many cases (price strings, every dimension format and unit, mm-vs-cm mistakes, missing axes).
 - Test each adapter against fixtures only (no live network in tests).
 - Test upsert behaviour: new, unchanged, changed, manual-protected, discontinued.
-- Mock Cloudinary in tests.
 - Run `ruff` and `pytest` before declaring any step done.
 
 ## 14. How to work (rules for Claude Code)

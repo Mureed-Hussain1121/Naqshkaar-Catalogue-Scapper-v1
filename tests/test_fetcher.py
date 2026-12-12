@@ -1,5 +1,8 @@
 """Fetcher tests use httpx.MockTransport and a fake clock: no network, no real waiting."""
 
+import json
+from datetime import UTC, datetime, timedelta
+
 import httpx
 import pytest
 
@@ -268,3 +271,42 @@ def test_cache_hit_needs_no_robots_or_delay(tmp_path):
     before = (len(log), list(clock.sleeps))
     fetcher.get("https://shop.test/p")
     assert (len(log), clock.sleeps) == before
+
+
+def _age_cache_entry(cache_dir, seconds):
+    meta = next(cache_dir.glob("*.json"))
+    data = json.loads(meta.read_text(encoding="utf-8"))
+    data["fetched_at"] = (datetime.now(UTC) - timedelta(seconds=seconds)).isoformat()
+    meta.write_text(json.dumps(data), encoding="utf-8")
+    return meta
+
+
+def test_an_expired_cache_entry_is_fetched_again(tmp_path):
+    """A cached page must never quietly stand in for the live one for ever."""
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(200, text=f"v{len(calls)}")
+
+    fetcher, _ = make(handler, cache_dir=tmp_path, cache_max_age_seconds=60)
+    assert fetcher.get("https://shop.test/p").text == "v1"
+    _age_cache_entry(tmp_path, 59)
+    assert fetcher.get("https://shop.test/p").from_cache  # still young enough
+    _age_cache_entry(tmp_path, 61)
+    result = fetcher.get("https://shop.test/p")
+    assert (result.text, result.from_cache, len(calls)) == ("v2", False, 2)
+
+
+def test_a_cache_entry_with_an_unreadable_date_is_a_miss_not_a_crash(tmp_path):
+    def handler(request):
+        return httpx.Response(200, text="live")
+
+    fetcher, _ = make(handler, cache_dir=tmp_path)
+    fetcher.get("https://shop.test/p")
+    meta = next(tmp_path.glob("*.json"))
+    data = json.loads(meta.read_text(encoding="utf-8"))
+    for broken in ("yesterday", "2026-01-01T00:00:00"):  # not a date; a date without a timezone
+        data["fetched_at"] = broken
+        meta.write_text(json.dumps(data), encoding="utf-8")
+        assert fetcher.get("https://shop.test/p").from_cache is False

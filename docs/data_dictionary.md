@@ -7,7 +7,7 @@ The scraper never writes `model3d_url` or `model_status`, and never overwrites s
 
 ## Contract with the 3D pipeline
 
-A product is ready for the pipeline when `is_active` is true and it has a primary image with a `cloudinary_url`.
+A product is ready for the pipeline when `is_active` is true and it has a primary image row.
 The pipeline should pick products with `model_status = 'needs_model'` (first model) or `needs_model_refresh = true` (the picture or size changed), scale the model to `width_cm`, `depth_cm`, `height_cm`, put it on the floor, wall or ceiling according to `placement_type`, and then write `model3d_url`, `model_status` and set `needs_model_refresh` back to false. Treat sizes with `dimension_confidence = 'low'` as approximate.
 
 ## `categories`
@@ -129,7 +129,7 @@ Optional explicit mapping from a store's own category names to ours (also kept i
 
 ## `product_images`
 
-The pictures of a product. Created from the store's image URL; the Cloudinary columns are filled by the upload step.
+Links to a product's pictures on the store's site, in order. Nothing is downloaded here; the 3D studio fetches the ones it needs.
 
 | Column | Type | Null | Default | Key | 3D | Description |
 |---|---|---|---|---|---|---|
@@ -137,14 +137,8 @@ The pictures of a product. Created from the store's image URL; the Cloudinary co
 | `product_id` | BIGINT | no |  | FK to products.id | R | The product. |
 | `source_url` | TEXT | no |  |  | R | The picture's address on the store's site. |
 | `source_url_hash` | VARCHAR(64) | no |  |  |  | SHA-256 of `source_url`; identifies the picture. |
-| `cloudinary_public_id` | VARCHAR(300) | yes |  |  |  | Name of the picture on Cloudinary. |
-| `cloudinary_url` | TEXT | yes |  |  | R | Link to the picture on Cloudinary. Empty until uploaded. |
-| `width_px` | INTEGER | yes |  |  | R | Picture width in pixels, as stored on Cloudinary. |
-| `height_px` | INTEGER | yes |  |  | R | Picture height in pixels. |
 | `position` | INTEGER | no | `0` |  | R | Order of the pictures, starting at 0. |
 | `is_primary` | BOOLEAN | no | `false` |  | R | True for the main picture (position 0). Exactly one per product. |
-| `upload_attempts` | INTEGER | no | `0` |  |  | How many times the upload was tried. After 3 failed tries the picture is skipped until `upload-images --include-failed`. |
-| `last_upload_error` | TEXT | yes |  |  |  | The last Cloudinary error, empty after a success. |
 | `created_at` | TIMESTAMP WITH TIME ZONE | no | `now()` |  |  | When the row was created. |
 
 ## Allowed values
@@ -213,7 +207,6 @@ Codes may carry a detail after a colon, e.g. `dimension_from_category_default:wi
 | `multiple_dimension_sets` | The page lists several size sets (e.g. 2-seater and 3-seater); the first was used. |
 | `dimension_conflict` | A labelled size contradicts an unlabelled one in the same text; the labelled one was used. |
 | `dimension_axes_ambiguous` | Length, width and depth were all given, so the width/depth assignment is uncertain. |
-| `image_upload_failed` | The main picture could not be uploaded to Cloudinary. Removed automatically after a successful upload. |
 
 ## Rejection reasons
 

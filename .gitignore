@@ -22,3 +22,6 @@ reports/
 Thumbs.db
 .idea/
 .vscode/
+
+# Local database backups
+backups/

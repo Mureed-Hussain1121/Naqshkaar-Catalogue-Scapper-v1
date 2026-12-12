@@ -74,7 +74,7 @@ def pick_sample(
         text(
             """SELECT p.id AS product_id, s.slug AS store, p.title, COALESCE(c.name, '(unmapped)') AS category,
                       p.product_url,
-                      (SELECT COALESCE(i.cloudinary_url, i.source_url) FROM product_images i
+                      (SELECT i.source_url FROM product_images i
                         WHERE i.product_id = p.id AND i.is_primary LIMIT 1) AS image_url,
                       p.width_cm AS our_width_cm, p.depth_cm AS our_depth_cm, p.height_cm AS our_height_cm,
                       p.dimension_source, p.dimension_confidence,

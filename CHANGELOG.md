@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.0
+
+**Pictures are links, not copies; four reliability fixes**
+- Removed Cloudinary. The scraper records picture links only; the 3D studio downloads what it needs and publishes one
+  thumbnail per product to Supabase Storage. Removed `upload-test`, `upload-images`, `--no-images` and the `CLOUDINARY_*`
+  settings. Migration 0003 drops the upload columns and clears the obsolete `image_upload_failed` review reason.
+- A real run no longer reuses cached pages (it used to, by default, and they never expired): prices and stock were stale on
+  every run after the first. `--dry-run` still caches; `--cache` / `--no-cache` override; entries expire after 24 hours.
+- A category page that cannot be read no longer lets a complete run mark that page's products inactive. The run is
+  `suspect` (exit 3) and the note names the page. Adapters report such pages in `discovery_warnings`.
+- An unexpected error while cleaning or saving one product now costs that product only, not the whole run.
+- A run that crashes or is interrupted (Ctrl+C) is closed as `failed` instead of staying `running` in `scrape_runs`.
+
 ## 1.0.0
 
 **Sprint 6: reports and documentation**

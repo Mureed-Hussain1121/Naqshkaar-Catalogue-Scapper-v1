@@ -25,11 +25,6 @@ class Settings(BaseSettings):
     http_cache_enabled: bool = False
     http_cache_dir: Path = PROJECT_ROOT / ".cache" / "http"
 
-    # Cloudinary (used from Sprint 5)
-    cloudinary_cloud_name: str = ""
-    cloudinary_api_key: str = ""
-    cloudinary_api_secret: str = ""
-
     # Location of the yaml configuration (stores, categories, defaults)
     config_dir: Path = PROJECT_ROOT / "config"
 

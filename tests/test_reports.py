@@ -92,13 +92,7 @@ def catalogue(world):
     gone = add(world, "x1", "Discontinued", "sofas", 40000)
     with session_scope(engine) as s:
         s.execute(text("UPDATE products SET is_active=false WHERE id=:i"), {"i": gone})
-        # s1's main picture is on Cloudinary, s2's is not; one product is waiting for a model refresh
-        s.execute(
-            text(
-                "UPDATE product_images SET cloudinary_url='https://res.cloudinary.com/x.jpg' WHERE product_id=:i"
-            ),
-            {"i": sofas[0]},
-        )
+        # one product is waiting for a model refresh
         s.execute(
             text(
                 "UPDATE products SET model_status='generated', needs_model_refresh=true WHERE id=:i"
@@ -169,12 +163,8 @@ def test_dimension_confidence_and_source_distribution(catalogue):
 
 def test_image_coverage(catalogue):
     i = collect(catalogue).images
-    assert (i["products"], i["without_images"], i["with_primary"], i["primary_uploaded"]) == (
-        10,
-        1,
-        9,
-        1,
-    )
+    assert (i["products"], i["without_images"], i["with_primary"]) == (10, 1, 9)
+    assert "primary_uploaded" not in i  # pictures are no longer copied anywhere by the scraper
     assert float(i["avg_images"]) == pytest.approx(
         0.9
     )  # nine products have one picture, one has none

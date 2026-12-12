@@ -384,3 +384,66 @@ def test_reclean_uses_the_latest_raw_version_of_each_product(world):
         )
     stats = reclean_store(engine=world.engine, store_slug="habitt", ctx=world.ctx, max_images=6)
     assert stats.processed == 4 and world.products()["osborne-sofa-hld-24-1"].price == D("49999.00")
+
+
+def test_a_complete_run_with_an_unreadable_category_page_deactivates_nothing(world, monkeypatch):
+    """cloud-sofa really is missing from the listing, which on its own deactivates it (see
+    test_a_complete_healthy_run_deactivates_products_that_are_gone). But a category page could
+    not be read, so the run never saw part of the store and must not conclude anything is gone."""
+    world.run(complete=True)
+    real = world.adapter.discover_product_urls
+
+    def discover(fetcher, *, limit=None):
+        yield from real(fetcher, limit=limit)
+        world.adapter.discovery_warnings.append(
+            "Beds: https://habitt.com/collections/double-beds failed (HTTP 500 for ...); "
+            "its products were not seen"
+        )
+
+    monkeypatch.setattr(world.adapter, "discover_product_urls", discover)
+    result = world.run(FakeHabitt(hide={"cloud-sofa"}), complete=True)
+    assert result.deactivated == 0 and world.products()["cloud-sofa"].is_active
+    assert result.status == "suspect"  # exit code 3: a person should look at the broken page
+    assert any("double-beds" in n for n in result.notes)
+    assert any("could not be read" in n for n in result.notes)
+
+
+def test_an_unexpected_error_while_saving_is_counted_not_fatal(world, monkeypatch):
+    real = repo.save_product
+
+    def broken(session, store_id, clean, *args, **kwargs):
+        if clean.source_product_id == "rubic-sofa":
+            raise ValueError("a value the database layer did not expect")
+        return real(session, store_id, clean, *args, **kwargs)
+
+    monkeypatch.setattr(repo, "save_product", broken)
+    result = world.run()
+    assert (result.stats.new, result.stats.errors, result.status) == (3, 1, "success")
+    assert "rubic-sofa" not in world.products()
+    assert any("ValueError" in o.detail for o in world.outcomes)
+
+
+def test_a_run_interrupted_midway_is_closed_as_failed_not_left_running(world):
+    """Ctrl+C (or any crash) must not leave a run row saying 'running' for ever."""
+
+    class Interrupting(list):
+        def append(self, outcome):
+            raise KeyboardInterrupt
+
+    world.outcomes = Interrupting()
+    with pytest.raises(KeyboardInterrupt):
+        world.run()
+    with session_scope(world.engine) as s:
+        run = s.scalars(select(ScrapeRun).order_by(ScrapeRun.id.desc())).first()
+        assert run.status == "failed" and run.finished_at is not None
+        assert run.notes.startswith("run aborted: KeyboardInterrupt")
+
+
+def test_judge_run_treats_an_unreadable_category_page_as_suspect():
+    stats = RunStats(urls_found=10, new=10)
+    status, notes = judge_run(
+        stats, active_before=10, complete=True, discovery_error=None,
+        discovery_warnings=["Beds: ... failed"],
+    )
+    assert status == "suspect" and notes[0] == "Beds: ... failed"
+    assert judge_run(stats, active_before=10, complete=True, discovery_error=None)[0] == "success"

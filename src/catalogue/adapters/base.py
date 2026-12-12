@@ -1,7 +1,7 @@
 """Adapter contract and per-store configuration (SKILL.md section 6).
 
-An adapter only FINDS and EXTRACTS. It never cleans, converts units, touches the database or
-calls Cloudinary. It returns RawProduct values exactly as seen on the page.
+An adapter only FINDS and EXTRACTS. It never cleans, converts units or touches the database.
+It returns RawProduct values exactly as seen on the page.
 """
 
 from __future__ import annotations
@@ -78,6 +78,14 @@ class StoreConfig:
 class BaseAdapter(Protocol):
     store_slug: str
     config: StoreConfig
+    discovery_warnings: list[str]
+    """Category pages that could not be read during the last discovery.
+
+    Discovery is allowed to skip a broken category page and carry on, but the run is then NOT a
+    complete picture of the store: the runner must not mark the products it did not see as gone.
+    Adapters append one human-readable line per skipped page and clear the list when discovery
+    starts.
+    """
 
     def discover_product_urls(self, fetcher: Fetcher, *, limit: int | None = None) -> Iterator[str]:
         """Yield product page URLs (stops after `limit` URLs when given)."""
