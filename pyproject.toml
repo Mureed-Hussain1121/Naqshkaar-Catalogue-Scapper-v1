@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "catalogue-scraper"
+version = "1.0.0"
+description = "Naqshkaar catalogue scraper: collects, cleans and stores buyable furniture products."
+requires-python = ">=3.11"
+dependencies = [
+    "sqlalchemy>=2.0,<2.1",
+    "psycopg[binary]>=3.1",
+    "alembic>=1.13",
+    "pydantic>=2.6",
+    "pydantic-settings>=2.2",
+    "pyyaml>=6.0",
+    "typer>=0.12",
+    "httpx>=0.27",
+    "selectolax>=1.0",
+    "beautifulsoup4>=4.12",
+    "lxml>=5.0",
+    "extruct>=0.17",
+    "cloudinary>=1.40",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.5"]
+# Only install if a store needs a real browser (JavaScript-rendered pages):
+#   pip install -e ".[browser]" && playwright install chromium
+browser = ["playwright>=1.44"]
+
+[project.scripts]
+catalogue = "catalogue.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]  # line length is handled by `ruff format`
+
+[tool.ruff.lint.per-file-ignores]
+"src/catalogue/cli.py" = ["B008"]  # typer declares arguments as default values

@@ -1,0 +1,32 @@
+# Habitt (https://habitt.com). A Shopify store; see docs/recon_habitt.md for what was verified.
+slug: habitt
+name: Habitt
+base_url: https://habitt.com
+delay_seconds: 2.0                 # polite delay between requests (robots.txt Crawl-delay wins if larger)
+default_brand: Habitt              # used when a product page names no brand
+title_suffix: " - Habitt"          # removed from page titles ("Osborne Sofa - Habitt" -> "Osborne Sofa")
+max_pages: 30                      # safety cap on pagination per collection
+
+# Habitt "collections" are its category pages. `category` is the name of OUR category (or a
+# "Parent > Child" path) given to every product found in that collection. We assign the category
+# here, not from the product page breadcrumb, because Habitt breadcrumbs name marketing
+# collections ("Prestige Sofas", "Furniture Mega Discount") instead of real categories.
+# Set `enabled: false` to skip one, or delete it. Add more collections the same way.
+collections:
+  - {url: https://habitt.com/collections/sofa-set-price-in-pakistan, category: Sofas}
+  - {url: https://habitt.com/collections/chairs, category: Armchairs}                 # "Seating & Chairs"
+  - {url: https://habitt.com/collections/coffee-center-tables, category: Coffee Tables}
+  - {url: https://habitt.com/collections/side-end-tables, category: Side Tables}
+  - {url: https://habitt.com/collections/tv-stands-entertainment-units, category: TV Units}
+  - {url: https://habitt.com/collections/double-beds, category: Beds}                 # "King Size Beds"
+  - {url: https://habitt.com/collections/queen-size-beds, category: Beds}
+  - {url: https://habitt.com/collections/single-beds, category: Beds}
+  - {url: https://habitt.com/collections/bed-side-tables, category: Nightstands}
+  - {url: https://habitt.com/collections/dressers, category: Dressers}                # "Mirror & Dressers & Chester"
+  - {url: https://habitt.com/collections/chester-wardrobes, category: Wardrobes}
+  - {url: https://habitt.com/collections/dining-room-tables, category: Dining Tables}
+  - {url: https://habitt.com/collections/dining-chairs, category: Dining Chairs}
+  - {url: https://habitt.com/collections/desks-tables, category: Desks}
+  - {url: https://habitt.com/collections/office-chairs, category: Office Chairs}
+  - {url: https://habitt.com/collections/home-rugs, category: Rugs}
+  - {url: https://habitt.com/collections/mirrors, category: Mirrors}

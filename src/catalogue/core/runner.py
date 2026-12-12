@@ -1,0 +1,338 @@
+"""Scrape a store into the database (SKILL.md sections 5, 10 and 11).
+
+discover -> fetch -> extract -> save raw -> clean -> validate -> upsert -> sync images
+
+* every product is saved in its OWN transaction: one bad product never loses the others
+* every run writes a `scrape_runs` row (counts, status, notes)
+* a run that looks wrong is marked `suspect` and never deactivates products
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from sqlalchemy import Engine, select
+from sqlalchemy.exc import SQLAlchemyError
+
+from catalogue.adapters.base import BaseAdapter
+from catalogue.cleaning import CleaningContext, RecordRejected, clean
+from catalogue.core.fetcher import Fetcher, FetchError
+from catalogue.core.logging import event, get_logger
+from catalogue.db import repository as repo
+from catalogue.db.models import RawProduct as RawProductRow
+from catalogue.db.models import Store
+from catalogue.db.session import session_scope
+from catalogue.images.cloudinary_service import CloudinaryService
+from catalogue.images.pipeline import delete_assets, upload_for_product
+from catalogue.schema import RawProduct
+
+log = get_logger("runner")
+
+FAILURE_RATE_LIMIT = 0.30  # more than 30% rejected/failed products: something is wrong
+DROP_RATIO_LIMIT = 0.50  # a complete run found under 50% of the known active products: suspicious
+
+
+@dataclass
+class RunStats:
+    urls_found: int = 0
+    new: int = 0
+    updated: int = 0
+    unchanged: int = 0
+    rejected: int = 0
+    errors: int = 0
+    flagged: int = 0
+    raw_added: int = 0
+    images_added: int = 0
+    images_removed: int = 0
+    model_refresh_flagged: int = 0
+    images_uploaded: int = 0
+    images_failed: int = 0
+    assets_deleted: int = 0
+    image_abort: str | None = None  # Cloudinary rejected the credentials; uploads stopped
+    reject_reasons: Counter[str] = field(default_factory=Counter)
+
+    @property
+    def failed(self) -> int:
+        return self.rejected + self.errors
+
+
+@dataclass
+class Outcome:
+    """One processed product, passed to the progress callback."""
+
+    kind: str  # new | updated | unchanged | rejected | error
+    url: str
+    title: str | None = None
+    detail: str = ""
+
+
+@dataclass
+class RunResult:
+    run_id: int
+    status: str  # success | suspect | failed
+    stats: RunStats
+    notes: list[str]
+    deactivated: int = 0
+
+
+Progress = Callable[[Outcome], None]
+
+
+def judge_run(
+    stats: RunStats, *, active_before: int, complete: bool, discovery_error: str | None
+) -> tuple[str, list[str]]:
+    """Decide whether a run can be trusted. Returns (status, notes)."""
+    if discovery_error:
+        return "failed", [f"discovery stopped: {discovery_error}"]
+    notes: list[str] = []
+    if stats.urls_found == 0:
+        notes.append("no products found (layout change, wrong URLs or blocked?)")
+    elif stats.failed / stats.urls_found > FAILURE_RATE_LIMIT:
+        notes.append(
+            f"{stats.failed} of {stats.urls_found} products failed (more than "
+            f"{FAILURE_RATE_LIMIT:.0%}): the site layout may have changed"
+        )
+    if complete and active_before > 0 and stats.urls_found < DROP_RATIO_LIMIT * active_before:
+        notes.append(
+            f"found only {stats.urls_found} products but {active_before} are active in the database"
+        )
+    return ("suspect" if notes else "success"), notes
+
+
+def run_scrape(
+    *,
+    engine: Engine,
+    adapter: BaseAdapter,
+    fetcher: Fetcher,
+    ctx: CleaningContext,
+    max_images: int,
+    limit: int | None = None,
+    complete: bool = False,
+    image_service: CloudinaryService | None = None,
+    progress: Progress | None = None,
+) -> RunResult:
+    """Scrape `adapter`'s store into the database.
+
+    `complete=True` means "this run covered the whole store" (no --limit, no --category). Only
+    then, and only if the run is healthy, are products that were not seen marked inactive."""
+    emit = progress or (lambda outcome: None)
+    stats = RunStats()
+    seen_urls: set[str] = set()
+
+    with session_scope(engine) as session:
+        store_id = repo.get_store(session, adapter.store_slug).id
+        active_before = repo.active_count(session, store_id)
+        categories = repo.category_ids(session)
+        run_id = repo.start_run(
+            session, store_id
+        )  # committed now: the run is visible while running
+
+    discovery_error: str | None = None
+    urls = adapter.discover_product_urls(fetcher, limit=limit)
+    while True:
+        try:
+            url = next(urls)
+        except StopIteration:
+            break
+        except FetchError as exc:  # robots.txt problem, network down ...
+            discovery_error = str(exc)
+            break
+        except Exception as exc:  # noqa: BLE001 - never lose the run log to a surprise
+            discovery_error = f"{exc.__class__.__name__}: {exc}"
+            break
+        stats.urls_found += 1
+        seen_urls.add(url)
+        emit(
+            _process(
+                url, engine, adapter, fetcher, ctx, store_id, categories, max_images, stats,
+                seen_urls, image_service,
+            )
+        )  # fmt: skip
+
+    status, notes = judge_run(
+        stats, active_before=active_before, complete=complete, discovery_error=discovery_error
+    )
+    deactivated = 0
+    if complete and status == "success":
+        with session_scope(engine) as session:
+            deactivated = repo.mark_inactive(session, store_id, seen_urls)
+        if deactivated:
+            notes.append(f"{deactivated} product(s) no longer listed were marked inactive")
+    elif complete and status != "success":
+        notes.append("products not seen were NOT marked inactive")
+    if stats.image_abort:
+        notes.append(f"image uploads stopped: {stats.image_abort}")
+    elif stats.images_failed:
+        notes.append(
+            f"{stats.images_failed} image upload(s) failed; retry later with: upload-images"
+        )
+    if stats.reject_reasons:
+        notes.append(
+            "rejected: " + ", ".join(f"{k} x{v}" for k, v in stats.reject_reasons.most_common())
+        )
+
+    with session_scope(engine) as session:
+        repo.finish_run(
+            session,
+            run_id,
+            status=status,
+            urls_found=stats.urls_found,
+            new=stats.new,
+            updated=stats.updated,
+            unchanged=stats.unchanged,
+            failed=stats.failed,
+            flagged=stats.flagged,
+            notes="; ".join(notes),
+        )
+    event(log, "run finished", run_id=run_id, status=status, found=stats.urls_found)
+    return RunResult(run_id, status, stats, notes, deactivated)
+
+
+def _process(
+    url: str,
+    engine: Engine,
+    adapter: BaseAdapter,
+    fetcher: Fetcher,
+    ctx: CleaningContext,
+    store_id: int,
+    categories: dict[str, int],
+    max_images: int,
+    stats: RunStats,
+    seen_urls: set[str],
+    image_service: CloudinaryService | None = None,
+) -> Outcome:
+    """Fetch, clean and save one product. Never raises: problems become an 'error' outcome."""
+    try:
+        raw = adapter.extract(url, fetcher)
+    except Exception as exc:  # noqa: BLE001 - FetchError or a parsing surprise: count it, go on
+        stats.errors += 1
+        return Outcome(
+            "error",
+            url,
+            detail=str(exc) if isinstance(exc, FetchError) else f"{exc.__class__.__name__}: {exc}",
+        )
+    seen_urls.add(raw.source_url)
+
+    try:
+        with session_scope(engine) as session:
+            if repo.save_raw(session, store_id, raw):
+                stats.raw_added += 1
+            try:
+                product = clean(raw, ctx)
+            except RecordRejected as exc:  # the raw record is kept; no product row is written
+                stats.rejected += 1
+                stats.reject_reasons.update(exc.reasons)
+                return Outcome("rejected", url, raw.title, ", ".join(exc.reasons))
+            saved = repo.save_product(session, store_id, product, categories, max_images)
+    except SQLAlchemyError as exc:
+        stats.errors += 1
+        return Outcome("error", url, raw.title, f"database error: {str(exc).splitlines()[0]}")
+
+    setattr(stats, saved.action, getattr(stats, saved.action) + 1)
+    stats.flagged += product.needs_review
+    stats.images_added += saved.images_added
+    stats.images_removed += saved.images_removed
+    stats.model_refresh_flagged += saved.model_refresh_flagged
+    detail = ", ".join(saved.changed) if saved.action == "updated" else ""
+    image_detail = _handle_images(engine, image_service, saved, stats)
+    if image_detail:
+        detail = (detail + " | " if detail else "") + image_detail
+    if product.needs_review:
+        detail = (detail + " | " if detail else "") + "review: " + ", ".join(product.review_reasons)
+    return Outcome(saved.action, url, product.title, detail)
+
+
+def _handle_images(
+    engine: Engine, service: CloudinaryService | None, saved: repo.SaveResult, stats: RunStats
+) -> str:
+    """Delete Cloudinary copies of pictures that left the product, then upload what is pending.
+    Upload problems never fail the product; they are counted and reported."""
+    if service is None:
+        return ""
+    if saved.removed_public_ids:
+        stats.assets_deleted += delete_assets(service, saved.removed_public_ids)
+    if stats.image_abort is not None:
+        return ""
+    result = upload_for_product(engine, service, saved.product_id)
+    stats.images_uploaded += result.uploaded
+    stats.images_failed += result.failed
+    stats.image_abort = result.aborted
+    parts = []
+    if result.uploaded:
+        parts.append(f"{result.uploaded} image(s) uploaded")
+    if result.failed:
+        parts.append(f"{result.failed} image upload(s) FAILED")
+    return ", ".join(parts)
+
+
+# ---------------------------------------------------------------------------- reclean
+
+
+@dataclass
+class RecleanStats:
+    processed: int = 0
+    updated: int = 0
+    unchanged: int = 0
+    rejected: int = 0
+    errors: int = 0
+    flagged: int = 0
+
+
+def reclean_store(
+    *,
+    engine: Engine,
+    store_slug: str,
+    ctx: CleaningContext,
+    max_images: int,
+    progress: Progress | None = None,
+) -> RecleanStats:
+    """Re-run cleaning, validation and saving over the stored raw records. No page is fetched
+    and `last_scraped_at` is left alone. Manual dimensions and 3D fields stay protected."""
+    emit = progress or (lambda outcome: None)
+    stats = RecleanStats()
+    with session_scope(engine) as session:
+        store_id = repo.get_store(session, store_slug).id
+        categories = repo.category_ids(session)
+        latest = session.scalars(
+            select(RawProductRow)
+            .where(RawProductRow.store_id == store_id)
+            .distinct(RawProductRow.source_product_id)
+            .order_by(
+                RawProductRow.source_product_id,
+                RawProductRow.fetched_at.desc(),
+                RawProductRow.id.desc(),
+            )
+        ).all()
+        records = [(row.source_url, row.payload) for row in latest]
+
+    for url, payload in records:
+        stats.processed += 1
+        try:
+            raw = RawProduct.model_validate(payload)
+            product = clean(raw, ctx)
+            with session_scope(engine) as session:
+                saved = repo.save_product(
+                    session, store_id, product, categories, max_images, touch_scraped_at=False
+                )
+        except RecordRejected as exc:
+            stats.rejected += 1
+            emit(Outcome("rejected", url, detail=", ".join(exc.reasons)))
+            continue
+        except (SQLAlchemyError, ValueError) as exc:
+            stats.errors += 1
+            emit(Outcome("error", url, detail=str(exc).splitlines()[0]))
+            continue
+        if saved.action == "new":  # a raw record whose product row never existed
+            stats.updated += 1
+        else:
+            setattr(stats, saved.action, getattr(stats, saved.action) + 1)
+        stats.flagged += product.needs_review
+        emit(Outcome(saved.action, url, product.title, ", ".join(saved.changed)))
+    return stats
+
+
+def store_exists(engine: Engine, slug: str) -> bool:
+    with session_scope(engine) as session:
+        return session.scalar(select(Store.id).where(Store.slug == slug)) is not None

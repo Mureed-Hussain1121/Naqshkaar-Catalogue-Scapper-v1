@@ -1,0 +1,13 @@
+{
+  "source_url": "https://habitt.com/products/example-sofa?utm_source=newsletter",
+  "source_product_id": "EX-1001",
+  "title": "  Example  3 Seater <b>Sofa</b> - Grey ",
+  "price_raw": "Rs. 59,999 Rs. 45,999",
+  "original_price_raw": "Rs. 59,999",
+  "description": "<p>A comfortable three seater sofa.</p><p>Size: 200 x 90 x 80 cm</p><p>Packaging: 215 x 100 x 45 cm</p>",
+  "brand": "Example Brand",
+  "category_path": ["Home", "Living Room", "Sofas"],
+  "image_urls": ["//cdn.example.test/sofa-1.jpg", "/images/sofa-2.jpg", "data:image/gif;base64,AAAA"],
+  "spec_table": {"Colour": "Grey", "Material": "Fabric", "Seat Height": "45 cm", "Weight": "38 kg"},
+  "availability_raw": "https://schema.org/InStock"
+}

@@ -1,0 +1,18 @@
+# Habitt category name -> OUR category slug (see config/categories.yaml).
+# Used only for products WITHOUT a category from config/stores/habitt.yaml (e.g. a single URL
+# scraped by hand, where the page breadcrumb is all we have). Habitt names that already equal
+# one of our leaf names ("Sofas", "Dining Chairs", "Wardrobes", "Mirrors") match automatically.
+# Names below were taken from Habitt's navigation menu.
+map:
+  "King Size Beds": beds
+  "Queen Size Beds": beds
+  "Single Beds": beds
+  "Bed Side Tables": nightstands
+  "Mirror & Dressers & Chester": dressers
+  "Coffee & Center Tables": coffee-tables
+  "Side & End Tables": side-tables
+  "TV Stands & Entertainment Units": tv-units
+  "Seating & Chairs": armchairs
+  "Desks & Tables": desks
+  "Home Rugs": rugs
+  "Mirror": mirrors

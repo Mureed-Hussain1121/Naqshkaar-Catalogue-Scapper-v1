@@ -1,0 +1,717 @@
+"""Command line interface. Run with:  python -m catalogue.cli --help"""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from decimal import Decimal
+from pathlib import Path
+
+import typer
+from pydantic import ValidationError
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+from catalogue import datadict, reports, sampling
+from catalogue.adapters.registry import available_stores, get_adapter
+from catalogue.cleaning import CleaningContext, RecordRejected, clean
+from catalogue.config import PROJECT_ROOT, get_settings
+from catalogue.core.dryrun import DryRunItem, dry_run, summarize
+from catalogue.core.fetcher import Fetcher, FetchError
+from catalogue.core.logging import configure_logging
+from catalogue.core.runner import Outcome, reclean_store, run_scrape
+from catalogue.db import repository as repo
+from catalogue.db.repository import StoreNotFound
+from catalogue.db.session import get_engine, session_scope
+from catalogue.images.cloudinary_service import (
+    CloudinaryConfigError,
+    CloudinaryService,
+    ImageUploadError,
+    medium_url,
+    thumbnail_url,
+)
+from catalogue.images.pipeline import upload_pending
+from catalogue.schema import RawProduct
+from catalogue.seed import SeedConfigError, count_rows, run_seed
+
+app = typer.Typer(help="Naqshkaar catalogue scraper", no_args_is_help=True, add_completion=False)
+report_app = typer.Typer(help="Reports about the catalogue.", no_args_is_help=True)
+app.add_typer(report_app, name="report")
+
+
+@app.callback()
+def main(
+    verbose: bool = typer.Option(False, "--verbose", "-v", help="Show progress logs."),
+) -> None:
+    configure_logging("INFO" if verbose else "WARNING")
+
+
+def build_image_service() -> CloudinaryService | None:
+    """The Cloudinary service from .env, or None if CLOUDINARY_* are not all set."""
+    return CloudinaryService.from_settings(get_settings())
+
+
+_NO_CLOUDINARY = (
+    "Cloudinary is not configured (CLOUDINARY_CLOUD_NAME / CLOUDINARY_API_KEY / "
+    "CLOUDINARY_API_SECRET in .env)."
+)
+
+
+def build_fetcher(delay: float | None = None, cache: bool | None = None) -> Fetcher:
+    """A Fetcher configured from .env (User-Agent, delay). `cache=True` keeps downloaded pages
+    in .cache/http so repeated runs while developing do not hit the website again."""
+    settings = get_settings()
+    use_cache = settings.http_cache_enabled if cache is None else cache
+    return Fetcher(
+        user_agent=settings.user_agent,
+        delay_seconds=settings.default_delay_seconds if delay is None else delay,
+        cache_dir=settings.http_cache_dir if use_cache else None,
+    )
+
+
+@app.command()
+def seed() -> None:
+    """Load stores, the category tree and fallback dimensions (safe to run repeatedly)."""
+    settings = get_settings()
+    try:
+        with session_scope() as session:
+            summary = run_seed(session, settings.config_dir)
+    except SeedConfigError as exc:
+        typer.secho(f"Configuration error: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except SQLAlchemyError as exc:
+        typer.secho(
+            "Database error. Is PostgreSQL running and are the migrations applied?\n"
+            "  docker compose up -d\n  alembic upgrade head\n\n"
+            f"{exc.__class__.__name__}: {str(exc).splitlines()[0]}",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=1) from exc
+    typer.echo(
+        f"Seed OK: {summary.stores} store(s), {summary.categories} categories "
+        f"({summary.leaf_categories} leaves), {summary.defaults} default sizes."
+    )
+
+
+@app.command("db-check")
+def db_check() -> None:
+    """Check the database connection, the pg_trgm extension, the tables and row counts."""
+    engine = get_engine()
+    try:
+        with engine.connect() as conn:
+            version = conn.execute(text("SHOW server_version")).scalar_one()
+            trgm = conn.execute(
+                text("SELECT count(*) FROM pg_extension WHERE extname = 'pg_trgm'")
+            ).scalar_one()
+            tables = [
+                r[0]
+                for r in conn.execute(
+                    text(
+                        "SELECT tablename FROM pg_tables WHERE schemaname = 'public' "
+                        "ORDER BY tablename"
+                    )
+                )
+            ]
+            revision = None
+            if "alembic_version" in tables:
+                revision = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+    except SQLAlchemyError as exc:
+        typer.secho(
+            f"Cannot connect to the database: {str(exc).splitlines()[0]}\n"
+            "Check that `docker compose up -d` is running and DATABASE_URL in .env is correct.",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(f"PostgreSQL {version}: connected")
+    typer.echo(
+        f"pg_trgm extension: {'installed' if trgm else 'MISSING (run alembic upgrade head)'}"
+    )
+    typer.echo(f"Migration revision: {revision or 'none (run alembic upgrade head)'}")
+    typer.echo(f"Tables ({len(tables)}): {', '.join(tables) or '-'}")
+    if "stores" in tables and "categories" in tables:
+        with session_scope(engine) as session:
+            counts = count_rows(session)
+        typer.echo("Rows: " + ", ".join(f"{k}={v}" for k, v in counts.items()))
+        try:
+            with session_scope(engine) as session:
+                images = repo.image_status_counts(session)
+            typer.echo("Images: " + ", ".join(f"{k}={v}" for k, v in images.items()))
+        except SQLAlchemyError:
+            typer.echo("Images: unknown (run alembic upgrade head)")
+
+
+@app.command("clean-check")
+def clean_check(
+    path: Path = typer.Argument(
+        ..., exists=True, dir_okay=False, help="JSON file with one raw product"
+    ),
+    store: str = typer.Option("habitt", help="Store slug (selects its category map)"),
+) -> None:
+    """Run ONE raw product (a JSON file) through the cleaning rules and print the result.
+
+    Try it with examples/raw_product_sample.json, then edit the file (remove the price,
+    change the dimensions, ...) to see how the rules react.
+    """
+    settings = get_settings()
+    try:
+        data = {"store_slug": store, **json.loads(path.read_text(encoding="utf-8"))}
+        raw = RawProduct.model_validate(data)
+        context = CleaningContext.from_config(settings.config_dir, raw.store_slug)
+    except (ValueError, ValidationError, SeedConfigError) as exc:
+        typer.secho(f"Cannot read {path}: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    try:
+        product = clean(raw, context)
+    except RecordRejected as exc:
+        typer.secho("REJECTED: " + ", ".join(exc.reasons), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(product.model_dump_json(indent=2))
+    if product.needs_review:
+        typer.secho(
+            "needs_review: " + ", ".join(product.review_reasons), fg=typer.colors.YELLOW, err=True
+        )
+
+
+@app.command("robots-check")
+def robots_check(
+    url: str = typer.Argument(..., help="Any URL on the site, e.g. https://habitt.com/"),
+) -> None:
+    """Show what a site's robots.txt says about our bot: allowed or not, crawl delay, sitemaps."""
+    try:
+        with build_fetcher() as fetcher:
+            info = fetcher.robots_info(url)
+    except FetchError as exc:
+        typer.secho(f"Could not check robots.txt: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Allowed to fetch {url}: {'yes' if info['allowed'] else 'NO'}")
+    typer.echo(
+        f"Crawl-delay: {info['crawl_delay'] if info['crawl_delay'] is not None else 'not set'}"
+    )
+    typer.echo("Sitemaps: " + (", ".join(info["sitemaps"]) if info["sitemaps"] else "none listed"))
+
+
+def _describe(item: DryRunItem) -> str:
+    if item.error:
+        return f"[ERROR   ] {item.url}\n            {item.error}"
+    if item.rejected:
+        return f"[REJECTED] {item.url}\n            {', '.join(item.rejected)}"
+    p = item.product
+    assert p is not None
+    size = (
+        f"{p.width_cm}x{p.depth_cm}x{p.height_cm} cm ({p.dimension_source}/{p.dimension_confidence})"
+        if p.width_cm is not None
+        else "no dimensions"
+    )
+    head = f"[{'REVIEW  ' if p.needs_review else 'OK      '}] {p.title[:50]} | {p.currency} {p.price:,.0f}"
+    line = f"{head} | {size} | {p.category_slug or 'UNMAPPED'} | images={len(p.image_urls)}"
+    if p.needs_review:
+        line += f"\n            review: {', '.join(p.review_reasons)}"
+    return line
+
+
+@app.command()
+def scrape(
+    store: str = typer.Argument(..., help=f"Store to scrape: {', '.join(available_stores())}"),
+    dry_run_flag: bool = typer.Option(
+        False, "--dry-run", help="Show results without saving anything."
+    ),
+    limit: int = typer.Option(None, help="Maximum number of products (dry-run default: 5)."),
+    all_products: bool = typer.Option(False, "--all", help="Scrape every product of the store."),
+    category: str = typer.Option(None, help="Only collections of this category, e.g. Sofas."),
+    json_out: bool = typer.Option(
+        False, "--json", help="(dry-run) print cleaned products as JSON."
+    ),
+    cache: bool = typer.Option(True, help="Cache downloaded pages in .cache/http while testing."),
+    images: bool = typer.Option(
+        True, "--images/--no-images", help="Upload product images to Cloudinary."
+    ),
+) -> None:
+    """Scrape a store into the database (or, with --dry-run, just show what would be saved).
+
+    A real run needs --limit N or --all, so a typo can never start a huge scrape. Only a complete
+    run (--all, no --category) may mark products that disappeared from the store as inactive.
+    """
+    settings = get_settings()
+    if not dry_run_flag and limit is None and not all_products:
+        typer.secho(
+            "Add --limit N (try --limit 20) or --all to start a real run.",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
+        raise typer.Exit(code=2)
+    if limit is not None and all_products:
+        typer.secho("Use either --limit or --all, not both.", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    try:
+        adapter = get_adapter(store, settings.config_dir, category=category)
+        context = CleaningContext.from_config(settings.config_dir, store)
+    except (KeyError, ValueError, SeedConfigError) as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    if not any(c.enabled for c in adapter.config.collections):
+        typer.secho(
+            "No collections to scrape (check --category and config/stores).",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=2)
+
+    if dry_run_flag:
+        _scrape_dry_run(adapter, context, limit if limit is not None else 5, json_out, cache)
+    else:
+        _scrape_real(
+            adapter,
+            context,
+            limit,
+            complete=all_products and category is None,
+            cache=cache,
+            images=images,
+        )
+
+
+def _scrape_dry_run(adapter, context, limit: int, json_out: bool, cache: bool) -> None:
+    items: list[DryRunItem] = []
+    with build_fetcher(delay=adapter.config.delay_seconds, cache=cache) as fetcher:
+        for item in dry_run(adapter, fetcher, context, limit=limit):
+            items.append(item)
+            if not json_out:
+                typer.echo(_describe(item))
+    if json_out:
+        typer.echo(
+            json.dumps([i.product.model_dump(mode="json") for i in items if i.product], indent=2)
+        )
+    summary = summarize(items)
+    typer.echo(
+        f"\nDone: {summary['total']} product(s): {summary['ok']} ok, {summary['needs_review']} need review, "
+        f"{summary['rejected']} rejected, {summary['errors']} errors.",
+        err=json_out,
+    )
+    if summary["reasons"]:
+        typer.echo(
+            "Reasons: " + ", ".join(f"{k} x{v}" for k, v in summary["reasons"].items()),
+            err=json_out,
+        )
+    if summary["errors"] and summary["errors"] == summary["total"]:
+        raise typer.Exit(code=1)
+
+
+_LABELS = {
+    "new": "NEW      ",
+    "updated": "UPDATED  ",
+    "unchanged": "unchanged",
+    "rejected": "REJECTED ",
+    "error": "ERROR    ",
+}
+
+
+def _print_outcome(outcome: Outcome) -> None:
+    title = (outcome.title or outcome.url)[:48]
+    line = f"[{_LABELS[outcome.kind]}] {title}"
+    if outcome.detail:
+        line += f"\n            {outcome.detail}"
+    typer.echo(line)
+
+
+def _scrape_real(
+    adapter, context, limit: int | None, *, complete: bool, cache: bool, images: bool = True
+) -> None:
+    settings = get_settings()
+    engine = get_engine()
+    image_service = build_image_service() if images else None
+    if images and image_service is None:
+        typer.secho(
+            f"{_NO_CLOUDINARY} Images are saved as links only; run upload-images once it is set.",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
+    scope = (
+        "the whole store"
+        if complete
+        else (f"up to {limit} products" if limit else "selected collections")
+    )
+    typer.echo(
+        f"Scraping {adapter.store_slug}: {scope}. Pages are fetched politely ({adapter.config.delay_seconds}s apart)."
+    )
+    try:
+        with build_fetcher(delay=adapter.config.delay_seconds, cache=cache) as fetcher:
+            result = run_scrape(
+                engine=engine,
+                adapter=adapter,
+                fetcher=fetcher,
+                ctx=context,
+                max_images=settings.max_images_per_product,
+                limit=limit,
+                complete=complete,
+                image_service=image_service,
+                progress=_print_outcome,
+            )
+    except StoreNotFound as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except SQLAlchemyError as exc:
+        typer.secho(
+            f"Database error: {str(exc).splitlines()[0]}\nIs PostgreSQL running and are the migrations applied?",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=1) from exc
+
+    st = result.stats
+    typer.echo(
+        f"\nRun #{result.run_id} {result.status.upper()}: {st.urls_found} product(s) found: {st.new} new, "
+        f"{st.updated} updated, {st.unchanged} unchanged, {st.rejected} rejected, {st.errors} errors; "
+        f"{st.flagged} need review. Images: +{st.images_added} -{st.images_removed}."
+    )
+    if image_service is not None:
+        typer.echo(
+            f"Cloudinary: {st.images_uploaded} uploaded, {st.images_failed} failed, "
+            f"{st.assets_deleted} old image(s) deleted."
+        )
+    if st.model_refresh_flagged:
+        typer.echo(f"{st.model_refresh_flagged} product(s) flagged for a 3D model refresh.")
+    for note in result.notes:
+        typer.secho(f"Note: {note}", fg=typer.colors.YELLOW)
+    if result.status == "failed":
+        raise typer.Exit(code=1)
+    if result.status == "suspect":
+        typer.secho(
+            "This run looks wrong, so nothing was marked inactive. Check the notes above.",
+            fg=typer.colors.YELLOW,
+            err=True,
+        )
+        raise typer.Exit(code=3)
+
+
+@app.command()
+def reclean(
+    store: str = typer.Argument(..., help="Store whose saved raw records are cleaned again."),
+) -> None:
+    """Re-run cleaning on the saved raw records WITHOUT fetching any page.
+
+    Use it after you improve a cleaning rule, a category map or a default size. Manual
+    dimensions and the 3D pipeline's fields are never changed.
+    """
+    settings = get_settings()
+    try:
+        context = CleaningContext.from_config(settings.config_dir, store)
+        stats = reclean_store(
+            engine=get_engine(),
+            store_slug=store,
+            ctx=context,
+            max_images=settings.max_images_per_product,
+            progress=_print_outcome_changes,
+        )
+    except (ValueError, SeedConfigError, StoreNotFound) as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except SQLAlchemyError as exc:
+        typer.secho(f"Database error: {str(exc).splitlines()[0]}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(
+        f"\nRe-cleaned {stats.processed} record(s): {stats.updated} updated, {stats.unchanged} unchanged, "
+        f"{stats.rejected} rejected, {stats.errors} errors; {stats.flagged} need review."
+    )
+
+
+def _print_outcome_changes(outcome: Outcome) -> None:
+    """For reclean: list only what changed or went wrong."""
+    if outcome.kind != "unchanged":
+        _print_outcome(outcome)
+
+
+@app.command("set-dimensions")
+def set_dimensions_cmd(
+    product_id: int = typer.Argument(..., help="Product id (see list-needs-review)."),
+    width: float = typer.Option(..., "--width", "-w", help="Width in cm (left to right)."),
+    depth: float = typer.Option(..., "--depth", "-d", help="Depth in cm (front to back)."),
+    height: float = typer.Option(..., "--height", "-H", help="Height in cm."),
+) -> None:
+    """Record sizes you checked by hand. The scraper never overwrites them afterwards."""
+    try:
+        with session_scope() as session:
+            product = repo.set_dimensions(
+                session, product_id, Decimal(str(width)), Decimal(str(depth)), Decimal(str(height))
+            )
+            summary = (
+                f"Product {product.id} ({product.title[:40]}): {product.width_cm} x {product.depth_cm} x "
+                f"{product.height_cm} cm, source=manual, confidence=high"
+            )
+            refresh = product.needs_model_refresh
+    except (ValueError, LookupError) as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except SQLAlchemyError as exc:
+        typer.secho(f"Database error: {str(exc).splitlines()[0]}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(summary)
+    if refresh:
+        typer.echo("This product already has a 3D model: it was flagged for a refresh.")
+
+
+@app.command("list-needs-review")
+def list_needs_review_cmd(
+    store: str = typer.Option(None, help="Only this store."),
+    limit: int = typer.Option(20, help="How many products to show."),
+) -> None:
+    """Active products that need a human look: id, size, why, and the store link to check."""
+    try:
+        with session_scope() as session:
+            rows = [
+                (
+                    p.id,
+                    slug,
+                    p.title,
+                    p.width_cm,
+                    p.depth_cm,
+                    p.height_cm,
+                    p.dimension_source,
+                    list(p.review_reasons or []),
+                    p.product_url,
+                )
+                for p, slug in repo.list_needs_review(session, store, limit)
+            ]
+    except SQLAlchemyError as exc:
+        typer.secho(f"Database error: {str(exc).splitlines()[0]}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    if not rows:
+        typer.echo("Nothing needs review.")
+        return
+    for pid, slug, title, w, d, h, source, reasons, url in rows:
+        size = f"{w}x{d}x{h} cm ({source})" if w is not None else "no dimensions"
+        typer.echo(f"#{pid} [{slug}] {title[:50]} | {size}\n     {', '.join(reasons)}\n     {url}")
+    typer.echo(
+        f"\n{len(rows)} shown. Fix a size with: python -m catalogue.cli set-dimensions <id> -w <cm> -d <cm> -H <cm>"
+    )
+
+
+@app.command("upload-test")
+def upload_test(
+    image_url: str = typer.Argument(..., help="Any public image URL, e.g. a Habitt product image."),
+) -> None:
+    """Upload ONE image to Cloudinary (folder catalogue/_test) to check your credentials."""
+    service = build_image_service()
+    if service is None:
+        typer.secho(
+            f"{_NO_CLOUDINARY} Copy the three values from your Cloudinary dashboard.",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=2)
+    try:
+        result = service.upload_from_url(image_url, "catalogue/_test/upload-test", overwrite=True)
+    except (CloudinaryConfigError, ImageUploadError) as exc:
+        typer.secho(f"Upload failed: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Uploaded OK ({result.width}x{result.height}px): {result.public_id}")
+    typer.echo(f"Original : {result.url}")
+    typer.echo(f"Thumbnail: {thumbnail_url(result.url)}")
+    typer.echo(f"Medium   : {medium_url(result.url)}")
+    typer.echo(
+        "Open the links in a browser. You may delete the folder catalogue/_test in your Cloudinary media library."
+    )
+
+
+@app.command("upload-images")
+def upload_images_cmd(
+    store: str = typer.Option(None, help="Only this store's products."),
+    limit: int = typer.Option(None, help="Upload at most this many images now."),
+    include_failed: bool = typer.Option(
+        False, "--include-failed", help="Also retry images that already failed several times."
+    ),
+) -> None:
+    """Upload every product image that is not on Cloudinary yet (safe to run repeatedly)."""
+    service = build_image_service()
+    if service is None:
+        typer.secho(f"{_NO_CLOUDINARY} Nothing was uploaded.", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    engine = get_engine()
+    try:
+        with session_scope(engine) as session:
+            before = repo.image_status_counts(session)
+        typer.echo(
+            f"Before: {before['uploaded']} uploaded, {before['pending']} pending, {before['gave_up']} gave up."
+        )
+        stats = upload_pending(
+            engine, service, store_slug=store, limit=limit, include_failed=include_failed
+        )
+        with session_scope(engine) as session:
+            after = repo.image_status_counts(session)
+    except SQLAlchemyError as exc:
+        typer.secho(f"Database error: {str(exc).splitlines()[0]}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Uploaded {stats.uploaded}, failed {stats.failed}.")
+    for line in stats.errors[:10]:
+        typer.secho(f"  {line}", fg=typer.colors.YELLOW)
+    if len(stats.errors) > 10:
+        typer.echo(f"  ... and {len(stats.errors) - 10} more")
+    typer.echo(
+        f"After: {after['uploaded']} uploaded, {after['pending']} pending, {after['gave_up']} gave up."
+    )
+    if after["gave_up"]:
+        typer.echo(
+            "Images that failed 3 times are skipped; add --include-failed to try them again."
+        )
+    if stats.aborted:
+        typer.secho(stats.aborted, fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+
+
+def _reports_dir() -> Path:
+    return PROJECT_ROOT / "reports"
+
+
+def _today() -> str:
+    return datetime.now().strftime("%Y-%m-%d")
+
+
+@report_app.command("quality")
+def report_quality(
+    store: str = typer.Option(None, help="Only this store."),
+    output: Path = typer.Option(
+        None, help="Where to save it (default: reports/quality_<date>.md)."
+    ),
+    save: bool = typer.Option(
+        True, "--save/--no-save", help="Also save the report as a Markdown file."
+    ),
+) -> None:
+    """Data-quality report: products and prices per category, how trustworthy the sizes are,
+    image coverage, the review queue, the 3D queue and the latest runs."""
+    try:
+        with session_scope() as session:
+            data = reports.collect_quality(session, store)
+    except SQLAlchemyError as exc:
+        typer.secho(f"Database error: {str(exc).splitlines()[0]}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    markdown = reports.render_markdown(data, datetime.now())
+    typer.echo(markdown)
+    if save:
+        path = output or _reports_dir() / f"quality_{_today()}.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(markdown, encoding="utf-8")
+        typer.echo(f"Saved to {path}")
+
+
+@app.command("sample-check")
+def sample_check(
+    n: int = typer.Option(20, "--n", help="How many random products to check."),
+    store: str = typer.Option(None, help="Only this store."),
+    seed: int = typer.Option(
+        None, help="Fix the random choice so the same sample can be drawn again."
+    ),
+    output: Path = typer.Option(
+        None, help="CSV to write (default: reports/sample_check_<date>.csv)."
+    ),
+) -> None:
+    """Pick random products to verify BY HAND against the store's own pages.
+
+    Writes a CSV with empty columns (store_width_cm ... dimensions_correct, price_correct ...). Open it in
+    Excel, compare each product with its page, answer y or n, then run `sample-score` on the file.
+    """
+    try:
+        with session_scope() as session:
+            rows = sampling.pick_sample(session, n, store=store, seed=seed)
+    except SQLAlchemyError as exc:
+        typer.secho(f"Database error: {str(exc).splitlines()[0]}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    if not rows:
+        typer.secho(
+            "No active products to sample. Run a scrape first.", fg=typer.colors.YELLOW, err=True
+        )
+        raise typer.Exit(code=1)
+    path = output or _reports_dir() / f"sample_check_{_today()}.csv"
+    sampling.write_sample_csv(rows, path)
+    for row in rows:
+        size = (
+            f"{row['our_width_cm']}x{row['our_depth_cm']}x{row['our_height_cm']} cm "
+            f"({row['dimension_source']}/{row['dimension_confidence']})"
+            if row["our_width_cm"] is not None
+            else "no dimensions"
+        )
+        typer.echo(
+            f"#{row['product_id']} {row['title'][:50]} | {row['category']} | {size} | {row['our_currency']} {row['our_price']:,.0f}\n     {row['product_url']}"
+        )
+    typer.echo(f"\n{len(rows)} product(s) written to {path}")
+    typer.echo(
+        "Next: open the file, compare each row with its page, fill the *_correct columns with y or n, "
+        f"then run: python -m catalogue.cli sample-score {path}"
+    )
+    typer.echo(sampling.DIMENSION_TOLERANCE_NOTE)
+
+
+@app.command("sample-score")
+def sample_score(
+    file: Path = typer.Argument(
+        ..., exists=True, dir_okay=False, help="The filled-in sample-check CSV."
+    ),
+    output: Path = typer.Option(
+        None, help="Where to save the result (default: reports/sample_score_<date>.md)."
+    ),
+) -> None:
+    """Turn your hand-checked sample into accuracy figures with 95% confidence intervals."""
+    try:
+        score = sampling.score_csv(file)
+    except sampling.SampleError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    markdown = sampling.render_score(score)
+    typer.echo(markdown)
+    path = output or _reports_dir() / f"sample_score_{_today()}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(markdown, encoding="utf-8")
+    typer.echo(f"Saved to {path}")
+
+
+@app.command("data-dictionary")
+def data_dictionary(
+    output: Path = typer.Option(None, help="File to write (default: docs/data_dictionary.md)."),
+    check: bool = typer.Option(False, "--check", help="Only check that the file is up to date."),
+) -> None:
+    """(Re)generate docs/data_dictionary.md from the real table definitions."""
+    path = output or PROJECT_ROOT / "docs" / "data_dictionary.md"
+    markdown = datadict.render()
+    if check:
+        if not path.exists() or path.read_text(encoding="utf-8") != markdown:
+            typer.secho(
+                f"{path} is out of date. Run: python -m catalogue.cli data-dictionary",
+                fg=typer.colors.RED,
+                err=True,
+            )
+            raise typer.Exit(code=1)
+        typer.echo(f"{path} is up to date.")
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(markdown, encoding="utf-8")
+    typer.echo(f"Wrote {path}")
+
+
+@app.command("save-fixture")
+def save_fixture(
+    url: str = typer.Argument(
+        ..., help="Page to download, e.g. https://habitt.com/products/<handle>"
+    ),
+    name: str = typer.Argument(..., help="File name without extension, e.g. real_osborne_sofa"),
+    store: str = typer.Option("habitt", help="Store folder under tests/fixtures/"),
+) -> None:
+    """Download one page as-is into tests/fixtures/<store>/<name>.html (respects robots.txt).
+
+    Real saved pages make the adapter tests meaningful: name them real_*.html and
+    tests/test_habitt_real_fixtures.py checks them automatically.
+    """
+    safe = "".join(ch for ch in name if ch.isalnum() or ch in "-_") or "page"
+    target = PROJECT_ROOT / "tests" / "fixtures" / store / f"{safe}.html"
+    try:
+        with build_fetcher(cache=False) as fetcher:
+            result = fetcher.get(url, refresh=True)
+    except FetchError as exc:
+        typer.secho(f"Could not download: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(result.content)
+    typer.echo(f"Saved {len(result.content):,} bytes to {target}")
+
+
+if __name__ == "__main__":
+    app()

@@ -1,0 +1,25 @@
+# PostgreSQL only. The scraper itself runs on your machine (python), not in Docker.
+services:
+  db:
+    image: postgres:17
+    container_name: naqshkaar-catalogue-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-catalogue}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your .env file}
+      POSTGRES_DB: ${POSTGRES_DB:-catalogue}
+    ports:
+      # Bound to localhost only: the database is not reachable from other machines.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # Named volume: data survives container restarts and `docker compose down`.
+      # (`docker compose down -v` DELETES it. Do not use -v unless you want to wipe the data.)
+      - catalogue_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-catalogue} -d $${POSTGRES_DB:-catalogue}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  catalogue_pgdata:

@@ -1,0 +1,41 @@
+# Our own category tree. Top level = room; leaves = what a user actually places.
+# placement_type (leaves only): floor | wall | ceiling | surface
+categories:
+  - name: Living Room
+    slug: living-room
+    children:
+      - {name: Sofas, slug: sofas, placement_type: floor}
+      - {name: Armchairs, slug: armchairs, placement_type: floor}
+      - {name: Coffee Tables, slug: coffee-tables, placement_type: floor}
+      - {name: TV Units, slug: tv-units, placement_type: floor}
+      - {name: Side Tables, slug: side-tables, placement_type: floor}
+  - name: Bedroom
+    slug: bedroom
+    children:
+      - {name: Beds, slug: beds, placement_type: floor}
+      - {name: Wardrobes, slug: wardrobes, placement_type: floor}
+      - {name: Dressers, slug: dressers, placement_type: floor}
+      - {name: Nightstands, slug: nightstands, placement_type: floor}
+  - name: Dining
+    slug: dining
+    children:
+      - {name: Dining Tables, slug: dining-tables, placement_type: floor}
+      - {name: Dining Chairs, slug: dining-chairs, placement_type: floor}
+  - name: Office
+    slug: office
+    children:
+      - {name: Desks, slug: desks, placement_type: floor}
+      - {name: Office Chairs, slug: office-chairs, placement_type: floor}
+      - {name: Bookshelves, slug: bookshelves, placement_type: floor}
+  - name: Lighting
+    slug: lighting
+    children:
+      - {name: Floor Lamps, slug: floor-lamps, placement_type: floor}
+      - {name: Ceiling Lights, slug: ceiling-lights, placement_type: ceiling}
+      - {name: Wall Lights, slug: wall-lights, placement_type: wall}
+  - name: Decor
+    slug: decor
+    children:
+      - {name: Rugs, slug: rugs, placement_type: floor}
+      - {name: Mirrors, slug: mirrors, placement_type: wall}
+      - {name: Wall Art, slug: wall-art, placement_type: wall}
