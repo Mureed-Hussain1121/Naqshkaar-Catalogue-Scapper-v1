@@ -11,6 +11,7 @@ from sqlalchemy.engine import make_url
 from catalogue import targets
 from catalogue.adapters.registry import get_adapter
 from catalogue.cleaning import CleaningContext
+from catalogue.core.known import KnownProducts
 from catalogue.core.runner import run_scrape
 from catalogue.db.session import session_scope
 from catalogue.seed import run_seed
@@ -127,6 +128,49 @@ def test_targets_take_two_colours_of_one_sofa_and_say_what_is_short(scrape, conf
     with session_scope(scrape.db) as s:
         sofas = targets.pick(s, config_dir)[0]
         assert not sofas.picked and sofas.held_back["out_of_stock"] == 4
+
+
+def known(scrape, config_dir):
+    adapter = KnownProducts(get_adapter("habitt", config_dir), scrape.db)
+    ctx = CleaningContext.from_config(config_dir, "habitt")
+    fetcher = make_fetcher(scrape.site)
+    return adapter, run_scrape(
+        engine=scrape.db, adapter=adapter, fetcher=fetcher, ctx=ctx, max_images=6
+    )
+
+
+def test_the_weekly_run_visits_only_known_pages_and_brings_price_and_stock(scrape, config_dir):
+    scrape()
+    with scrape.db.begin() as conn:
+        conn.execute(text("UPDATE products SET model_status = 'verified'"))
+    scrape.site.requests.clear()
+    html = scrape.site.product_html
+    scrape.site.product_html = html.replace('"price": 3399900', '"price": 3599900', 1).replace(
+        '"available": true', '"available": false'
+    )
+    _, result = known(scrape, config_dir)
+    assert scrape.site.requests == ["/robots.txt", BILLY]  # no category page
+    assert (result.stats.urls_found, result.stats.updated) == (1, 4)
+    after = rows(scrape.db)
+    assert {r["in_stock"] for r in after} == {False}
+    assert {r["category_id"] for r in after} == {after[0]["category_id"]} != {None}
+    assert not any(r["needs_model_refresh"] for r in after)  # price and stock need no new model
+
+
+def test_a_page_the_store_removed_switches_its_products_off(scrape, config_dir):
+    scrape()
+    scrape.site.status = 404
+    adapter, result = known(scrape, config_dir)
+    assert adapter.gone == 4 and result.stats.errors == 1
+    assert len(rows(scrape.db)) == 4 and not any(r["is_active"] for r in rows(scrape.db))
+
+
+def test_a_quota_stops_before_the_next_category_page(scrape, config_dir):
+    adapter = get_adapter("habitt", config_dir)
+    adapter.take = {"Sofas": 1}
+    found = list(adapter.discover_product_urls(make_fetcher(scrape.site)))
+    assert found == [f"https://habitt.com{BILLY}"]
+    assert scrape.site.requests == ["/robots.txt", "/collections/sofa-set-price-in-pakistan"]
 
 
 OLD_ROWS = (

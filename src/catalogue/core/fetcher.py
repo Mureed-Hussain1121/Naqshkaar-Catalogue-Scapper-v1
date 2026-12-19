@@ -95,6 +95,7 @@ class Fetcher:
         backoff_base: float = 1.0,
         backoff_max: float = 60.0,
         respect_robots: bool = True,
+        max_requests: int | None = None,
         cache_dir: Path | None = None,
         cache_max_age_seconds: float | None = 86_400.0,
         transport: httpx.BaseTransport | None = None,
@@ -112,6 +113,8 @@ class Fetcher:
         self._sleep = sleep
         self._clock = clock
         self._last_request: dict[str, float] = {}
+        self.max_requests = max_requests  # the run ends here, whatever is left to visit
+        self.requests_made = 0
         self._refusals: dict[str, int] = {}
         self._hold_until: dict[str, float] = {}
         self._robots: dict[str, _Robots] = {}
@@ -277,6 +280,9 @@ class Fetcher:
             self._wait_turn(url)
             retry_after = None
             refusal_pause = None
+            if self.max_requests is not None and self.requests_made >= self.max_requests:
+                raise StoreBlocked(f"the limit of {self.max_requests} requests is used up", url)
+            self.requests_made += 1
             try:
                 response = self._client.get(url)
             except (httpx.TimeoutException, httpx.TransportError) as exc:

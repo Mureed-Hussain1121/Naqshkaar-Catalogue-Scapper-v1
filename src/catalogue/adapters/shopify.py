@@ -52,6 +52,7 @@ class ShopifyAdapter:
         self.config = config
         self._category_hints: dict[str, list[str]] = {}
         self.discovery_warnings: list[str] = []
+        self.take: dict[str, int] = {}  # category (any case) -> product pages at most; empty: all
 
     # ---------------------------------------------------------------- a store's own page layout
 
@@ -89,9 +90,13 @@ class ShopifyAdapter:
     def discover_product_urls(self, fetcher: Fetcher, *, limit: int | None = None) -> Iterator[str]:
         self.discovery_warnings = []
         yielded: set[str] = set()
+        left = {name.casefold(): n for name, n in self.take.items()}
         for collection in self.config.collections:
             if not collection.enabled:
                 continue
+            category = collection.category.strip().casefold()
+            if left and left.get(category, 0) <= 0:
+                continue  # not asked for, or enough of this category already
             hint = [part.strip() for part in collection.category.split(">") if part.strip()]
             seen_here: set[str] = set()
             for page in range(1, self.config.max_pages + 1):
@@ -119,11 +124,17 @@ class ShopifyAdapter:
                 for product_url in new:
                     if product_url in yielded:
                         continue  # already found in an earlier collection: first category wins
+                    if left:
+                        if left[category] <= 0:
+                            break
+                        left[category] -= 1
                     yielded.add(product_url)
                     self._category_hints[product_url] = hint
                     yield product_url
                     if limit is not None and len(yielded) >= limit:
                         return
+                if left and left[category] <= 0:
+                    break  # enough of this category: do not ask for its next page
 
     # ------------------------------------------------------------------ extraction
 

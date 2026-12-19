@@ -344,3 +344,18 @@ def test_a_store_that_asks_for_a_long_pause_gets_one():
     fetcher, _ = make(lambda request: httpx.Response(429, headers={"retry-after": "3600"}))
     with pytest.raises(StoreBlocked, match="stay away for 3600 s"):
         fetcher.get("https://shop.test/a")
+
+
+def test_a_request_limit_ends_the_run():
+    asked = []
+
+    def handler(request):
+        asked.append(1)
+        return httpx.Response(200, text="ok")
+
+    fetcher, _ = make(handler, max_requests=2)
+    fetcher.get("https://shop.test/a")
+    fetcher.get("https://shop.test/b")
+    with pytest.raises(StoreBlocked, match="limit of 2 requests"):
+        fetcher.get("https://shop.test/c")
+    assert len(asked) == 2
