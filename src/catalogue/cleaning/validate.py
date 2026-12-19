@@ -13,6 +13,7 @@ from decimal import Decimal
 UNMAPPED_CATEGORY = "unmapped_category"
 CATEGORY_CONFLICT = "category_conflict"  # followed by ":<slug the title points to>"
 MISSING_DESCRIPTION = "missing_description"
+VARIANT_PICTURE_UNKNOWN = "variant_picture_unknown"  # no picture is tied to this colour or size
 MULTIPLE_PRICES = "multiple_prices_in_field"
 
 

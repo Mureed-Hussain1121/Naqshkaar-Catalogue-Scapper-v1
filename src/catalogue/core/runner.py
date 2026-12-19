@@ -18,7 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from catalogue.adapters.base import BaseAdapter
 from catalogue.cleaning import CleaningContext, RecordRejected, clean
-from catalogue.core.fetcher import Fetcher, FetchError
+from catalogue.core.fetcher import Fetcher, FetchError, StoreBlocked
 from catalogue.core.logging import event, get_logger
 from catalogue.db import repository as repo
 from catalogue.db.models import RawProduct as RawProductRow
@@ -34,7 +34,8 @@ DROP_RATIO_LIMIT = 0.50  # a complete run found under 50% of the known active pr
 
 @dataclass
 class RunStats:
-    urls_found: int = 0
+    urls_found: int = 0  # product pages
+    products: int = 0  # records on them: one per colour and size
     new: int = 0
     updated: int = 0
     unchanged: int = 0
@@ -86,17 +87,16 @@ def judge_run(
     if discovery_error:
         return "failed", [f"discovery stopped: {discovery_error}"]
     notes: list[str] = list(discovery_warnings or [])
+    found = max(stats.urls_found, stats.products)
     if stats.urls_found == 0:
         notes.append("no products found (layout change, wrong URLs or blocked?)")
-    elif stats.failed / stats.urls_found > FAILURE_RATE_LIMIT:
+    elif stats.failed / found > FAILURE_RATE_LIMIT:
         notes.append(
-            f"{stats.failed} of {stats.urls_found} products failed (more than "
+            f"{stats.failed} of {found} products failed (more than "
             f"{FAILURE_RATE_LIMIT:.0%}): the site layout may have changed"
         )
-    if complete and active_before > 0 and stats.urls_found < DROP_RATIO_LIMIT * active_before:
-        notes.append(
-            f"found only {stats.urls_found} products but {active_before} are active in the database"
-        )
+    if complete and active_before > 0 and found < DROP_RATIO_LIMIT * active_before:
+        notes.append(f"found only {found} products but {active_before} are active in the database")
     return ("suspect" if notes else "success"), notes
 
 
@@ -145,12 +145,16 @@ def run_scrape(
                 break
             stats.urls_found += 1
             seen_urls.add(url)
-            emit(
-                _process(
+            try:
+                outcomes = _process(
                     url, engine, adapter, fetcher, ctx, store_id, categories, max_images, stats,
                     seen_urls,
-                )
-            )  # fmt: skip
+                )  # fmt: skip
+            except StoreBlocked as exc:  # the store said no: ask for nothing more
+                discovery_error = str(exc)
+                break
+            for outcome in outcomes:
+                emit(outcome)
 
         # A category page we could not read means we never saw its products. The run then covers only
         # part of the store, however healthy it looks, so it must not conclude that anything is gone.
@@ -223,21 +227,43 @@ def _process(
     max_images: int,
     stats: RunStats,
     seen_urls: set[str],
-) -> Outcome:
-    """Fetch, clean and save one product. Never raises: problems become an 'error' outcome."""
+) -> list[Outcome]:
+    """Fetch one product page, then clean and save each colour and size on it. Problems become an
+    'error' outcome; only StoreBlocked travels on, because it ends the run."""
     try:
-        raw = adapter.extract(url, fetcher)
+        extract_all = getattr(adapter, "extract_all", None)
+        raws = extract_all(url, fetcher) if extract_all else [adapter.extract(url, fetcher)]
+    except StoreBlocked:
+        raise
     except Exception as exc:  # noqa: BLE001 - FetchError or a parsing surprise: count it, go on
         stats.errors += 1
-        return Outcome(
-            "error",
-            url,
-            detail=str(exc) if isinstance(exc, FetchError) else f"{exc.__class__.__name__}: {exc}",
-        )
-    seen_urls.add(raw.source_url)
+        stats.products += 1
+        detail = str(exc) if isinstance(exc, FetchError) else f"{exc.__class__.__name__}: {exc}"
+        return [Outcome("error", url, detail=detail)]
+    stats.products += len(raws)
+    return [
+        _save(raw, engine, ctx, store_id, categories, max_images, stats, seen_urls) for raw in raws
+    ]
 
+
+def _save(
+    raw: RawProduct,
+    engine: Engine,
+    ctx: CleaningContext,
+    store_id: int,
+    categories: dict[str, int],
+    max_images: int,
+    stats: RunStats,
+    seen_urls: set[str],
+) -> Outcome:
+    url = raw.source_url
+    seen_urls.add(url)
     try:
         with session_scope(engine) as session:
+            if raw.extra.get("first_variant"):
+                repo.adopt_single_row(
+                    session, store_id, raw.extra.get("handle"), raw.source_product_id
+                )
             if repo.save_raw(session, store_id, raw):
                 stats.raw_added += 1
             override = repo.manual_category_slug(session, store_id, raw.source_product_id)
@@ -252,7 +278,7 @@ def _process(
         stats.errors += 1
         return Outcome("error", url, raw.title, f"database error: {str(exc).splitlines()[0]}")
     except Exception as exc:  # noqa: BLE001 - a surprise in cleaning or saving costs one product,
-        stats.errors += 1      # never the whole run and its log
+        stats.errors += 1  # never the whole run and its log
         return Outcome("error", url, raw.title, f"{exc.__class__.__name__}: {exc}")
 
     setattr(stats, saved.action, getattr(stats, saved.action) + 1)
@@ -300,8 +326,7 @@ def reclean_store(
         if source_product_ids is not None:
             stmt = stmt.where(RawProductRow.source_product_id.in_(source_product_ids))
         latest = session.scalars(
-            stmt.distinct(RawProductRow.source_product_id)
-            .order_by(
+            stmt.distinct(RawProductRow.source_product_id).order_by(
                 RawProductRow.source_product_id,
                 RawProductRow.fetched_at.desc(),
                 RawProductRow.id.desc(),

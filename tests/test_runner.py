@@ -2,6 +2,7 @@
 
 import re
 import time
+from dataclasses import replace
 from decimal import Decimal as D
 
 import pytest
@@ -9,7 +10,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import OperationalError
 
 from catalogue.adapters.registry import get_adapter
-from catalogue.cleaning import CategoryInfo, CleaningContext
+from catalogue.cleaning import CleaningContext
 from catalogue.core.runner import RunStats, judge_run, reclean_store, run_scrape
 from catalogue.db import repository as repo
 from catalogue.db.models import Product, ProductImage, ScrapeRun
@@ -276,14 +277,14 @@ def test_a_database_error_on_one_product_does_not_stop_the_run(world, monkeypatc
 
 
 def test_an_unexpected_adapter_error_is_counted_not_fatal(world, monkeypatch):
-    real = world.adapter.extract
+    real = world.adapter.extract_all
 
     def explode(url, fetcher):
         if "cloud-sofa" in url:
             raise RuntimeError("selector blew up")
         return real(url, fetcher)
 
-    monkeypatch.setattr(world.adapter, "extract", explode)
+    monkeypatch.setattr(world.adapter, "extract_all", explode)
     result = world.run()
     assert (result.stats.new, result.stats.errors) == (3, 1)
     assert any("selector blew up" in o.detail for o in world.outcomes)
@@ -334,12 +335,9 @@ def test_reclean_applies_new_rules_without_fetching_anything(world):
     world.run()
     before = world.products()
     requests_before = len(world.site.requests)
-    sofas = world.ctx.categories["sofas"]
-    world.ctx.categories["sofas"] = CategoryInfo(
-        sofas.slug,
-        sofas.name,
-        sofas.placement_type,
-        {"width": D(220), "depth": D(95), "height": D(88)},
+    sofas = world.ctx.categories["sofa"]
+    world.ctx.categories["sofa"] = replace(
+        sofas, default_dims={"width": D(220), "depth": D(95), "height": D(88)}
     )
     time.sleep(0.01)
     stats = reclean_store(engine=world.engine, store_slug="habitt", ctx=world.ctx, max_images=6)
@@ -357,12 +355,9 @@ def test_reclean_respects_manual_dimensions(world):
     world.run()
     with session_scope(world.engine) as s:
         repo.set_dimensions(s, world.products()["rubic-sofa"].id, D(190), D(85), D(84))
-    sofas = world.ctx.categories["sofas"]
-    world.ctx.categories["sofas"] = CategoryInfo(
-        sofas.slug,
-        sofas.name,
-        sofas.placement_type,
-        {"width": D(220), "depth": D(95), "height": D(88)},
+    sofas = world.ctx.categories["sofa"]
+    world.ctx.categories["sofa"] = replace(
+        sofas, default_dims={"width": D(220), "depth": D(95), "height": D(88)}
     )
     stats = reclean_store(engine=world.engine, store_slug="habitt", ctx=world.ctx, max_images=6)
     p = world.products()["rubic-sofa"]

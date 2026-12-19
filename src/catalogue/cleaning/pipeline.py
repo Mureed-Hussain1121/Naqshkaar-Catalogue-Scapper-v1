@@ -10,13 +10,14 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from catalogue.cleaning import validate
+from catalogue.cleaning import sanity, sets, validate, variants
 from catalogue.cleaning.categories import (
     CategoryResolver,
     TitleCategoryMatcher,
     load_category_map,
+    refine_category,
 )
-from catalogue.cleaning.dimensions import resolve_dimensions
+from catalogue.cleaning.dimensions import DimensionResult, resolve_dimensions
 from catalogue.cleaning.price import detect_currency, extract_amounts
 from catalogue.cleaning.text import (
     cap,
@@ -43,6 +44,9 @@ class CategoryInfo:
     placement_type: str | None
     default_dims: dict[str, Decimal] | None  # width/depth/height in cm
     keywords: tuple[str, ...] = ()  # title words for this category (config/categories.yaml)
+    refine: dict[str, tuple[str, ...]] = field(default_factory=dict)  # slug -> words that mean it
+    published: bool = True  # False: the app has no such category
+    ranges: sanity.Ranges | None = None  # plausible sizes in cm (config/size_ranges.yaml)
 
 
 @dataclass
@@ -64,6 +68,7 @@ class CleaningContext:
         config/category_map/<store>.yaml. Needs no database."""
         flat = flatten_categories(config_dir)
         defaults = load_defaults(config_dir, flat)
+        ranges = sanity.load_ranges(config_dir, {c["slug"] for c in flat if c["is_leaf"]})
         categories = {}
         for c in flat:
             dims = defaults.get(c["slug"])
@@ -81,6 +86,9 @@ class CleaningContext:
                     else None
                 ),
                 keywords=tuple(c.get("keywords") or ()),
+                refine=dict(c.get("refine") or {}),
+                published=bool(c.get("published", True)),
+                ranges=ranges.get(c["slug"]),
             )
         leaves = {c["name"]: c["slug"] for c in flat if c["is_leaf"]}
         mapping = load_category_map(config_dir, store_slug, set(categories))
@@ -105,7 +113,9 @@ def clean(
     placement type, default sizes and the conflict check (which is skipped: a person decided)."""
     reasons: list[str] = []
 
-    title = clean_title(raw.title)
+    base_title = clean_title(raw.title)
+    label = cap(clean_title(raw.variant_label), 120)
+    title = clean_title(variants.name(base_title, label))
     description = clean_text(raw.description, max_len=_DESCRIPTION_MAX)
     brand = cap(clean_title(raw.brand), 100)
 
@@ -138,6 +148,9 @@ def clean(
     # ---- category ----
     path = [p for p in (clean_title(x) for x in raw.category_path) if p]
     slug = category_override or ctx.resolver.resolve(path)
+    if slug and not category_override and slug in ctx.categories:
+        # the store's own words: "L Shape" makes a sofa a corner sofa, "King" a bed a king bed
+        slug = refine_category(ctx.categories[slug].refine, slug, label, base_title)
     info = ctx.categories.get(slug) if slug else None
     if info is None:
         reasons.append(validate.UNMAPPED_CATEGORY)
@@ -145,6 +158,8 @@ def clean(
         suggested = ctx.title_matcher.conflict(title, info.slug)
         if suggested:
             reasons.append(f"{validate.CATEGORY_CONFLICT}:{suggested}")
+    if raw.picture_unsure:
+        reasons.append(validate.VARIANT_PICTURE_UNKNOWN)
 
     # ---- text fields ----
     spec = {
@@ -156,13 +171,36 @@ def clean(
         reasons.append(validate.MISSING_DESCRIPTION)
 
     # ---- dimensions ----
-    dims = resolve_dimensions(
-        spec_table=spec,
-        description=description,
-        title=title,
-        default=info.default_dims if info else None,
-        placement_type=info.placement_type if info else None,
-    )
+    parts = None
+    dims = None
+    if sets.is_set(title):
+        parts, biggest = sets.components(title or "", info.slug if info else None, spec)
+        if parts and biggest:
+            dims = DimensionResult(
+                biggest["width"], biggest["depth"], biggest["height"], "scraped_spec", "high"
+            )
+        else:
+            reasons.append(sets.R_PARTS_MISSING)
+    if dims is None:
+        dims = resolve_dimensions(
+            spec_table=variants.own_sizes(spec, base_title, label) if label else spec,
+            description=description,
+            title=title,
+            default=info.default_dims if info else None,
+            placement_type=info.placement_type if info else None,
+        )
+    if dims.source != "category_default" and not parts:
+        size = {"width": dims.width_cm, "depth": dims.depth_cm, "height": dims.height_cm}
+        doubts = sanity.check(
+            name=base_title,
+            label=label,
+            slug=info.slug if info else None,
+            size={a: v for a, v in size.items() if v is not None},
+            ranges=info.ranges if info else None,
+        )
+        if doubts:
+            dims.reasons.extend(doubts)
+            dims.confidence = "low"
     for reason in dims.reasons:
         if reason not in reasons:
             reasons.append(reason)
@@ -182,7 +220,12 @@ def clean(
         brand=brand,
         category_slug=info.slug if info else None,
         style=cap(clean_title(_spec_value(spec, _SPEC_KEYS["style"])), 100),
-        color=cap(clean_title(_spec_value(spec, _SPEC_KEYS["color"])), 100),
+        color=cap(
+            clean_title(
+                variants.colour(raw.variant_options) or _spec_value(spec, _SPEC_KEYS["color"])
+            ),
+            100,
+        ),
         material=cap(clean_title(_spec_value(spec, _SPEC_KEYS["material"])), 100),
         price=price if price is not None else Decimal(0),
         currency=currency,
@@ -195,6 +238,10 @@ def clean(
         placement_type=info.placement_type if info else None,
         needs_review=bool(reasons),
         review_reasons=reasons,
+        line_id=cap(raw.line_id, 200),
+        variant_label=label,
+        components=parts,
         image_urls=images,
+        image_sizes=raw.image_sizes,
         attributes=attributes,
     )

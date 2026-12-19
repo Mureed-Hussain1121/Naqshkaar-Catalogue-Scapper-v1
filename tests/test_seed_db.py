@@ -21,14 +21,14 @@ def test_seed_creates_stores_categories_defaults(db, config_dir):
     with session_scope(db) as s:
         assert counts(s) == (summary.stores, summary.categories, summary.defaults)
         # (only the 20 leaf categories have a default size; room-level parents do not)
-        sofas = s.scalar(select(Category).where(Category.slug == "sofas"))
+        sofas = s.scalar(select(Category).where(Category.slug == "sofa"))
         assert sofas.placement_type == "floor"
         assert sofas.parent.slug == "living-room"
         assert (
-            s.scalar(select(Category.placement_type).where(Category.slug == "wall-art")) == "wall"
+            s.scalar(select(Category.placement_type).where(Category.slug == "wall_art")) == "wall"
         )
         assert (
-            s.scalar(select(Category.placement_type).where(Category.slug == "ceiling-lights"))
+            s.scalar(select(Category.placement_type).where(Category.slug == "ceiling_light"))
             == "ceiling"
         )
         room = s.scalar(select(Category).where(Category.slug == "bedroom"))
@@ -59,13 +59,15 @@ def test_seed_updates_changed_values_without_duplicating(db, config_dir, tmp_pat
 
     defaults = (cfg / "category_defaults.yaml").read_text()
     (cfg / "category_defaults.yaml").write_text(
-        defaults.replace("sofas:          {width_cm: 200", "sofas:          {width_cm: 210")
+        defaults.replace(
+            "sofa:              {width_cm: 200", "sofa:              {width_cm: 210"
+        )
     )
     with session_scope(db) as s:
         run_seed(s, cfg)
     with session_scope(db) as s:
         width = s.scalar(
-            select(CategoryDefault.width_cm).join(Category).where(Category.slug == "sofas")
+            select(CategoryDefault.width_cm).join(Category).where(Category.slug == "sofa")
         )
         assert float(width) == 210.0
-        assert s.scalar(select(func.count()).select_from(CategoryDefault)) == 20
+        assert s.scalar(select(func.count()).select_from(CategoryDefault)) == 31

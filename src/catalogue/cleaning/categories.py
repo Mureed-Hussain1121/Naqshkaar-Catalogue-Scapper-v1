@@ -72,6 +72,25 @@ def load_category_map(config_dir: Path, store_slug: str, valid_slugs: set[str]) 
     return {str(k): str(v) for k, v in mapping.items()}
 
 
+def refine_category(
+    refine: dict[str, tuple[str, ...]], slug: str, label: str | None, title: str | None
+) -> str:
+    """The kind of `slug` that the variant's label names, else the title ("L Shape", "King").
+    A title that names several ("King, Queen & Single Bed") names none: the general category stays."""
+    for text in (label, title):
+        words = normalize_label(text or "")
+        hits = [
+            target
+            for target, names in refine.items()
+            if any(
+                re.search(rf"(?<!\w){re.escape(normalize_label(n))}(?!\w)", words) for n in names
+            )
+        ]
+        if len(hits) == 1:
+            return hits[0]
+    return slug
+
+
 class TitleCategoryMatcher:
     """Does a product's title contradict the category it was filed under?
 

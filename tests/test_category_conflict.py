@@ -23,17 +23,17 @@ def ctx(config_dir):
 @pytest.mark.parametrize(
     "title, filed, expected",
     [
-        ("Arlo Chair", "sofas", "armchairs"),  # seen on Habitt, in the Sofas grid
-        ("Nora Coffee Table", "sofas", "coffee-tables"),  # seen on Habitt, in the Sofas grid
-        ("Oval Mirror", "dressers", "mirrors"),  # Habitt's dressers collection also holds mirrors
-        ("ARLO CHAIRS", "sofas", "armchairs"),  # case and a plural do not matter
-        ("Noma Sofa Cum Bed", "sofas", None),  # names the filed category (and another): fine
-        ("Shane King Size Bed & 2 Side Tables", "beds", None),
-        ("Zen Chair", "office-chairs", None),  # a family word is never a conflict in its family
-        ("Max Table", "desks", None),
-        ("Arlo", "sofas", None),  # names no category at all: nothing to judge by
-        ("Chairman Desk", "desks", None),  # whole words only
-        ("Bedside Table", "side-tables", None),  # accepted miss: 'table' is shared by the family
+        ("Arlo Chair", "sofa", "armchair"),  # seen on Habitt, in the Sofas grid
+        ("Nora Coffee Table", "sofa", "coffee_table"),  # seen on Habitt, in the Sofas grid
+        ("Oval Mirror", "dresser", "mirror"),  # Habitt's dressers collection also holds mirrors
+        ("ARLO CHAIRS", "sofa", "armchair"),  # case and a plural do not matter
+        ("Noma Sofa Cum Bed", "sofa", None),  # names the filed category (and another): fine
+        ("Shane King Size Bed & 2 Side Tables", "bed", None),
+        ("Zen Chair", "study_chair", None),  # a family word is never a conflict in its family
+        ("Max Table", "desk", None),
+        ("Arlo", "sofa", None),  # names no category at all: nothing to judge by
+        ("Chairman Desk", "desk", None),  # whole words only
+        ("Bedside Table", "side_table", None),  # accepted miss: 'table' is shared by the family
     ],
 )
 def test_titles_against_the_real_category_config(ctx, title, filed, expected):
@@ -42,16 +42,16 @@ def test_titles_against_the_real_category_config(ctx, title, filed, expected):
 
 def test_the_most_specific_keyword_wins_and_ties_follow_the_config_order():
     m = TitleCategoryMatcher(
-        {"armchairs": ("chair",), "office-chairs": ("office chair", "chair"), "sofas": ("sofa",)}
+        {"armchair": ("chair",), "study_chair": ("office chair", "chair"), "sofa": ("sofa",)}
     )
-    assert m.conflict("Executive Office Chair", "sofas") == "office-chairs"
-    assert m.conflict("Plain Chair", "sofas") == "armchairs"
+    assert m.conflict("Executive Office Chair", "sofa") == "study_chair"
+    assert m.conflict("Plain Chair", "sofa") == "armchair"
 
 
 def test_a_category_without_keywords_is_never_flagged():
-    m = TitleCategoryMatcher({"armchairs": ("chair",), "sofas": ()})
-    assert m.conflict("Arlo Chair", "sofas") is None
-    assert m.conflict(None, "armchairs") is None and m.conflict("Arlo Chair", None) is None
+    m = TitleCategoryMatcher({"armchair": ("chair",), "sofa": ()})
+    assert m.conflict("Arlo Chair", "sofa") is None
+    assert m.conflict(None, "armchair") is None and m.conflict("Arlo Chair", None) is None
 
 
 def arlo(**overrides) -> RawProduct:
@@ -72,20 +72,20 @@ def arlo(**overrides) -> RawProduct:
 
 def test_cleaning_flags_the_conflict_but_never_refiles_the_product(ctx):
     product = clean(arlo(), ctx)
-    assert product.category_slug == "sofas"
-    assert f"{CATEGORY_CONFLICT}:armchairs" in product.review_reasons and product.needs_review
+    assert product.category_slug == "sofa"
+    assert f"{CATEGORY_CONFLICT}:armchair" in product.review_reasons and product.needs_review
 
 
 def test_a_category_chosen_by_a_person_replaces_the_collections_and_is_not_questioned(ctx):
-    product = clean(arlo(), ctx, category_override="armchairs")
-    assert (product.category_slug, product.placement_type) == ("armchairs", "floor")
+    product = clean(arlo(), ctx, category_override="armchair")
+    assert (product.category_slug, product.placement_type) == ("armchair", "floor")
     assert not any(r.startswith(CATEGORY_CONFLICT) for r in product.review_reasons)
 
 
 def test_default_sizes_follow_the_category_a_person_chose(ctx):
     no_size = arlo(spec_table={})
     as_filed = clean(no_size, ctx)
-    chosen = clean(no_size, ctx, category_override="armchairs")
+    chosen = clean(no_size, ctx, category_override="armchair")
     assert as_filed.dimension_source == chosen.dimension_source == "category_default"
     assert (as_filed.width_cm, as_filed.depth_cm) == (D("200.0"), D("90.0"))  # a sofa's
     assert (chosen.width_cm, chosen.depth_cm) == (D("80.0"), D("85.0"))  # an armchair's
@@ -104,9 +104,9 @@ categories:
   - name: Living Room
     slug: living-room
     children:
-      - {name: Sofas, slug: sofas, placement_type: floor, keywords: [sofa, " couch "]}
+      - {name: Sofas, slug: sofa, placement_type: floor, keywords: [sofa, " couch "]}
 """)  # fmt: skip
-    leaf = next(c for c in flatten_categories(tmp_path) if c["slug"] == "sofas")
+    leaf = next(c for c in flatten_categories(tmp_path) if c["slug"] == "sofa")
     assert leaf["keywords"] == ("sofa", "couch")
 
 
@@ -119,14 +119,14 @@ categories:
     slug: living-room
     keywords: [room]
     children:
-      - {name: Sofas, slug: sofas, placement_type: floor}
+      - {name: Sofas, slug: sofa, placement_type: floor}
 """, "only leaf categories have keywords"),
         ("""
 categories:
   - name: Living Room
     slug: living-room
     children:
-      - {name: Sofas, slug: sofas, placement_type: floor, keywords: sofa}
+      - {name: Sofas, slug: sofa, placement_type: floor, keywords: sofa}
 """, "list of words"),
     ],
 )  # fmt: skip

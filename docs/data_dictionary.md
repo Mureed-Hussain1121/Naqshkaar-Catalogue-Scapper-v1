@@ -18,7 +18,7 @@ OUR category tree: rooms at the top, the things a user places in a room as leave
 |---|---|---|---|---|---|---|
 | `id` | INTEGER | no |  | PK | R | Internal id. |
 | `name` | VARCHAR(100) | no |  |  | R | Display name, e.g. `Sofas`. |
-| `slug` | VARCHAR(100) | no |  | unique | R | Short unique name, e.g. `sofas`. Used in config files. |
+| `slug` | VARCHAR(100) | no |  | unique | R | Short unique name, e.g. `sofa`. Used in config files. |
 | `parent_id` | INTEGER | yes |  | FK to categories.id | R | The room this category belongs to (`Living Room` for `Sofas`); empty for rooms. |
 | `placement_type` | VARCHAR(20) | yes |  |  | R | Where the item goes in a room. Leaves only; rooms have none. See allowed values below. |
 
@@ -74,7 +74,10 @@ The catalogue: one clean row per product, with its link to the retailer, its siz
 | `placement_type` | VARCHAR(20) | yes |  |  | R | Where the item goes in a room, taken from its category. |
 | `needs_review` | BOOLEAN | no | `false` |  |  | True while at least one `review_reasons` entry exists. |
 | `review_reasons` | TEXT[] | no | `'{}'::text[]` |  |  | Why a person should look at this product. Codes are listed below. |
-| `product_url` | TEXT | no |  |  |  | The retailer's page: the destination of the Buy button. |
+| `line_id` | VARCHAR(200) | yes |  |  | R | Groups the colours and sizes of one product: `<store>:<the store's product id>`. |
+| `variant_label` | VARCHAR(120) | yes |  |  | R | The colour and size as the store words them, e.g. `2 Seater / Red`; empty without variants. |
+| `components` | JSONB | yes |  |  | R | For a set: its parts as JSON, each with its own size in cm as text (contract v1). The product's own size is then its largest part's. |
+| `product_url` | TEXT | no |  |  | R | The retailer's page: the destination of the Buy button. |
 | `attributes` | JSONB | no | `'{}'::jsonb` |  |  | Extra store-specific data as JSON: `spec` (the cleaned spec list), `original_price`, `extra`. |
 | `is_active` | BOOLEAN | no | `true` |  | R | False when the store no longer lists the product. Rows are never deleted. |
 | `model3d_url` | TEXT | yes |  |  | W | Link to the generated 3D model (GLB). Written ONLY by the 3D pipeline; the scraper never touches it. |
@@ -140,6 +143,8 @@ Links to a product's pictures on the store's site, in order. Nothing is download
 | `source_url_hash` | VARCHAR(64) | no |  |  |  | SHA-256 of `source_url`; identifies the picture. |
 | `position` | INTEGER | no | `0` |  | R | Order of the pictures, starting at 0. |
 | `is_primary` | BOOLEAN | no | `false` |  | R | True for the main picture (position 0). Exactly one per product. |
+| `width_px` | INTEGER | yes |  |  | R | Width at the store's full resolution, when the store says. |
+| `height_px` | INTEGER | yes |  |  | R | Height at the store's full resolution, when the store says. |
 | `created_at` | TIMESTAMP WITH TIME ZONE | no | `now()` |  |  | When the row was created. |
 
 ## Allowed values
@@ -196,7 +201,14 @@ Codes may carry a detail after a colon, e.g. `dimension_from_category_default:wi
 | Code | Meaning |
 |---|---|
 | `unmapped_category` | The store's category is not in our category map, so the product has no category (and no default size). |
-| `category_conflict` | The title names a different category from the one the store collection gave (e.g. `category_conflict:armchairs` for "Arlo Chair" in Sofas). The category is NOT changed; fix it with `set-category`, which clears this reason. |
+| `category_conflict` | The title names a different category from the one the store collection gave (e.g. `category_conflict:armchair` for "Arlo Chair" in Sofas). The category is NOT changed; fix it with `set-category`, which clears this reason. |
+| `variant_picture_unknown` | The store ties no picture to this colour or size. The pictures kept are those no other variant claims; a person must pick the right one in the dashboard. |
+| `set_parts_missing` | The name says it is a set, and at least one part has no size of its own on the page. A set is never measured as one box and never guessed. |
+| `dimension_implausible` | A size is outside what a product of this category can be, see `config/size_ranges.yaml` (detail: the axes). Never auto-corrected. |
+| `dimension_name_mismatch` | The size contradicts the name (detail: `seats`, `doors`, `corner` or a bed size such as `king`). |
+| `dimension_axes_swapped` | The size would make sense with two axes exchanged (detail: which). Never exchanged automatically. |
+| `dimension_looks_like_inches` | The size only makes sense when read as inches. |
+| `dimension_one_module` | One seat's size on a sofa for several people: probably one module of a modular sofa. |
 | `missing_description` | The page has no description. |
 | `multiple_prices_in_field` | The price field held several amounts (a range, or sale plus original); the lowest was used. |
 | `dimension_from_category_default` | Some or all sizes are estimates from `category_defaults` (detail: the axes). |

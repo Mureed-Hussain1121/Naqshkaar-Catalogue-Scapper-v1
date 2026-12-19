@@ -78,7 +78,7 @@ python -m catalogue.cli scrape habitt --limit 20 --category Sofas            # s
 python -m catalogue.cli scrape habitt --limit 20 --category Sofas            # again: everything "unchanged"
 python -m catalogue.cli list-needs-review                                    # what should a person check?
 python -m catalogue.cli set-dimensions 7 -w 215 -d 92 -H 84                  # fix one size after checking the store page
-python -m catalogue.cli set-category 6 armchairs                             # a chair the store listed under Sofas
+python -m catalogue.cli set-category 6 armchair                             # a chair the store listed under Sofas
 python -m catalogue.cli report quality                                       # how good is the catalogue?
 python -m catalogue.cli scrape habitt --all                                  # the whole configured store
 ```

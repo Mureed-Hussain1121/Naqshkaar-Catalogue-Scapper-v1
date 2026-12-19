@@ -23,7 +23,7 @@ categories:
   - name: Living Room
     slug: living-room
     children:
-      - {name: Sofas, slug: sofas, placement_type: floor}
+      - {name: Sofas, slug: sofa, placement_type: floor}
 """
 
 
@@ -61,7 +61,7 @@ categories:
     slug: living-room
     placement_type: floor
     children:
-      - {name: Sofas, slug: sofas, placement_type: floor}
+      - {name: Sofas, slug: sofa, placement_type: floor}
 """,
     )
     with pytest.raises(SeedConfigError, match="only leaf"):
@@ -72,7 +72,7 @@ def test_duplicate_category_slug_rejected(tmp_path):
     write(
         tmp_path,
         "categories.yaml",
-        GOOD_CATS + "  - {name: Other, slug: sofas, placement_type: floor}\n",
+        GOOD_CATS + "  - {name: Other, slug: sofa, placement_type: floor}\n",
     )
     with pytest.raises(SeedConfigError, match="Duplicate"):
         flatten_categories(tmp_path)
@@ -101,7 +101,7 @@ def test_default_dimensions_must_be_positive(tmp_path):
     write(
         tmp_path,
         "category_defaults.yaml",
-        "defaults:\n  sofas: {width_cm: 0, depth_cm: 90, height_cm: 85}\n",
+        "defaults:\n  sofa: {width_cm: 0, depth_cm: 90, height_cm: 85}\n",
     )
     with pytest.raises(SeedConfigError, match="> 0"):
         load_defaults(tmp_path, cats)

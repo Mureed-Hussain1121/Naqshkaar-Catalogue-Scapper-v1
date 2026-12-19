@@ -35,7 +35,7 @@ def test_happy_path_is_fully_clean_with_no_review_flags(ctx):
     c = clean(raw(), ctx)
     assert c.title == "Elena 3 Seater Sofa" and c.description == "A comfortable sofa."
     assert (c.price, c.currency, c.in_stock) == (D("45999.00"), "PKR", True)
-    assert c.category_slug == "sofas" and c.placement_type == "floor"
+    assert c.category_slug == "sofa" and c.placement_type == "floor"
     assert (c.width_cm, c.depth_cm, c.height_cm) == (D("200.0"), D("90.0"), D("80.0"))
     assert (c.dimension_source, c.dimension_confidence) == ("scraped_spec", "high")
     assert (c.color, c.material) == ("Grey", "Fabric")
@@ -191,9 +191,9 @@ def test_explicit_category_map_is_used(tmp_path, config_dir):
 
     cfg = tmp_path / "config"
     shutil.copytree(config_dir, cfg)
-    (cfg / "category_map" / "habitt.yaml").write_text("map:\n  Couches & Settees: sofas\n")
+    (cfg / "category_map" / "habitt.yaml").write_text("map:\n  Couches & Settees: sofa\n")
     custom = CleaningContext.from_config(cfg, "habitt")
-    assert clean(raw(category_path=["Home", "Couches & Settees"]), custom).category_slug == "sofas"
+    assert clean(raw(category_path=["Home", "Couches & Settees"]), custom).category_slug == "sofa"
 
 
 def test_wall_category_uses_width_by_height_for_two_numbers(ctx):
@@ -209,4 +209,4 @@ def test_clean_is_pure_and_repeatable(ctx):
 
 def test_context_builds_from_real_config(ctx):
     leaves = [c for c in ctx.categories.values() if c.default_dims]
-    assert len(leaves) == 20 and ctx.categories["sofas"].default_dims["width"] == D("200")
+    assert len(leaves) == 31 and ctx.categories["sofa"].default_dims["width"] == D("200")

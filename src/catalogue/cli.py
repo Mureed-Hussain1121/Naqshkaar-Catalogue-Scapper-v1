@@ -13,6 +13,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from catalogue import datadict, reports, sampling
+from catalogue import targets as target_list
+from catalogue.adapters.base import StoreNotAllowed
 from catalogue.adapters.registry import available_stores, get_adapter
 from catalogue.cleaning import CleaningContext, RecordRejected, clean
 from catalogue.config import PROJECT_ROOT, get_settings
@@ -224,7 +226,7 @@ def scrape(
     try:
         adapter = get_adapter(store, settings.config_dir, category=category)
         context = CleaningContext.from_config(settings.config_dir, store)
-    except (KeyError, ValueError, SeedConfigError) as exc:
+    except (KeyError, ValueError, SeedConfigError, StoreNotAllowed) as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
     if not any(c.enabled for c in adapter.config.collections):
@@ -239,7 +241,10 @@ def scrape(
     # must see today's prices and stock, so it never reuses a cached page unless asked to.
     if dry_run_flag:
         _scrape_dry_run(
-            adapter, context, limit if limit is not None else 5, json_out,
+            adapter,
+            context,
+            limit if limit is not None else 5,
+            json_out,
             cache if cache is not None else True,
         )
     else:
@@ -419,7 +424,7 @@ def set_dimensions_cmd(
 @app.command("set-category")
 def set_category_cmd(
     product_id: int = typer.Argument(..., help="Product id (see list-needs-review)."),
-    slug: str = typer.Argument(..., help="Our category slug, e.g. armchairs."),
+    slug: str = typer.Argument(..., help="Our category slug, e.g. armchair."),
 ) -> None:
     """File a product under the category you chose. The scraper never changes it afterwards.
 
@@ -458,7 +463,9 @@ def set_category_cmd(
     typer.echo(f"Product {product_id} ({title[:40]}): category {slug} (manual), size {size}")
     if not stats.processed:
         typer.echo("No saved raw record to re-clean; the category applies from the next scrape.")
-    typer.echo("Still needs review: " + ", ".join(reasons) if reasons else "No review reasons left.")
+    typer.echo(
+        "Still needs review: " + ", ".join(reasons) if reasons else "No review reasons left."
+    )
 
 
 @app.command("list-needs-review")
@@ -598,6 +605,29 @@ def sample_score(
     markdown = sampling.render_score(score)
     typer.echo(markdown)
     path = output or _reports_dir() / f"sample_score_{_today()}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(markdown, encoding="utf-8")
+    typer.echo(f"Saved to {path}")
+
+
+@app.command("targets")
+def targets_cmd(
+    output: Path = typer.Option(
+        None, help="Where to save it (default: reports/targets_<date>.md)."
+    ),
+) -> None:
+    """The products to model first (config/targets.yaml), and what holds the others back."""
+    try:
+        with session_scope() as session:
+            markdown = target_list.render(target_list.pick(session, get_settings().config_dir))
+    except (ValueError, SeedConfigError) as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except SQLAlchemyError as exc:
+        typer.secho(f"Database error: {str(exc).splitlines()[0]}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(markdown)
+    path = output or _reports_dir() / f"targets_{_today()}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(markdown, encoding="utf-8")
     typer.echo(f"Saved to {path}")

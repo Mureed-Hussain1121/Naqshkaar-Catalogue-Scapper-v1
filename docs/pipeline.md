@@ -55,6 +55,15 @@ flowchart LR
   marketing groups ("Sale"). A store category name equal to one of ours maps automatically; others need a line in `config/category_map/<store>.yaml`.
 - **Rejected** (not saved as a product): no title, price, link, image or product id. **Flagged** (saved, `needs_review`): everything else doubtful.
   All codes are in `docs/data_dictionary.md`.
+- **Categories are the app's own slugs** (`sofa`, `coffee_table`, `bed_king`; `contract/catalogue-product/v1`). The store's own words pick the
+  kind: "L Shape" makes a sofa a corner sofa, "King" a bed a king bed; a title naming several kinds keeps the general one. Ceiling and wall lights
+  have no category in the app (`published: false`): they are kept here and never published.
+- **Every colour and size is its own product** with its own price, size, stock, picture and link, joined by `line_id`. A variant gets its own
+  picture; a picture another variant claims is never used for it, and one with no picture of its own is flagged `variant_picture_unknown`.
+- **Sets** become `components`, each part with its own size from the page. One part without a size: `set_parts_missing`, never a guess.
+- **Size sanity** (`cleaning/sanity.py`, `config/size_ranges.yaml`): the size is compared with the name (seats, king/queen/single, doors, corner,
+  modular) and with what the category can be. It catches swapped axes, inches read as cm, and one module's size on a whole sofa. A size that fails
+  is kept as found, flagged, and never published until a person sets it with `set-dimensions`.
 
 ## 4. Protections and run health
 
@@ -69,14 +78,19 @@ flowchart LR
 | A real run never reuses cached pages (unless `--cache`); cached pages expire after 24 hours. | Prices and stock must be today's. |
 | A run is `failed` if robots.txt cannot be read or forbids the pages. | Never scrape without permission to read the rules. |
 | A real run needs `--limit N` or `--all`. | A typo cannot start a huge scrape. |
+| A store is refused unless a person read its terms and recorded them (`terms` in its config); `forbidden` always refuses. | robots.txt says what a crawler can fetch; the terms say what we may do. |
+| Three answers of 429 or 403 in one run end it as `failed`. The pauses before that are 30 s and 60 s, or what the store asks for. | The store said no. There is no proxy, no disguise and no retry loop. Wait at least an hour, then go slower. |
+| The old single row of a product becomes its first variant's row. | Its id, model and hand-set size are kept. |
 
 Exit codes of `scrape`: 0 success, 1 failed, 2 wrong usage, 3 suspect.
 
 ## 5. Adding a store
 
-1. `config/stores/<store>.yaml`: name, base URL, delay, and the category pages with the name of OUR category for each.
+0. Read the store's terms of service. If they forbid automated collection, stop: record it like `config/stores/interwood.yaml` and
+   `docs/recon_interwood.md`. Otherwise record the date and what they say under `terms`; without it every command refuses.
+1. `config/stores/<store>.yaml`: name, base URL, delay, `terms`, and the category pages with the name of OUR category for each.
 2. `config/category_map/<store>.yaml`: optional mapping of the store's own category names.
-3. `src/catalogue/adapters/<store>.py`: a class with `discover_product_urls(fetcher, limit=None)` and `extract(url, fetcher) -> RawProduct`, registered in `adapters/registry.py`. Copy `habitt.py` as a starting point.
+3. `src/catalogue/adapters/<store>.py`: a class with `discover_product_urls(fetcher, limit=None)` and `extract(url, fetcher) -> RawProduct`, registered in `adapters/registry.py`. A Shopify store subclasses `ShopifyAdapter` and adds only its page layout, like `habitt.py`.
 4. `tests/fixtures/<store>/`: real saved pages (`save-fixture`) and tests against them.
 
 The core (`core/`, `cleaning/`, `db/`) must not need changes. If it does, the core is wrong; fix the core.
@@ -101,11 +115,9 @@ Roughly 40 to 60 minutes per 1,000 products at the default 2 second delay.
 
 These are real and should be stated in the project report.
 
-1. **The Habitt adapter has not been verified against the live site.** It was built from the page structure observed on two live pages and tested
-   against fixtures that reproduce that structure. robots.txt, the exact HTML tags and other products must be checked on first use (`README`, "First real run").
-2. **Product variants:** a product with size variants (for example 2-seater and 3-seater) is stored once, with the first variant's price and size,
-   and flagged `multiple_dimension_sets`. The other variants are not collected.
-3. **Sets and bundles** describe several items at once; their sizes need review.
+1. **Habitt limits how fast pages are read.** On 2026-12-19 it answered 429 after four pages at 4 s, so the delay is 20 s.
+2. **Pictures no variant claims** are kept aside (`attributes.extra.unassigned_images`): the store does not say which colour they show.
+3. **Sets** are published only when the page gives every part's size, which few pages do.
 4. **Dimension reading is heuristic.** It is tested on over a hundred formats but cannot be exhaustive; it flags what it is unsure about, and
    `sample-check` / `sample-score` measure the real accuracy.
 5. **Categories** depend on the configured category pages; a product that is in none of them is never scraped.

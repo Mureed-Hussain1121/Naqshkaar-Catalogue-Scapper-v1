@@ -3,7 +3,7 @@
 import inspect
 
 from catalogue import datadict
-from catalogue.cleaning import dimensions, validate
+from catalogue.cleaning import dimensions, sanity, sets, validate
 from catalogue.config import PROJECT_ROOT
 from catalogue.db.models import Base
 
@@ -47,10 +47,17 @@ def test_every_allowed_value_is_explained():
 def test_every_review_reason_code_in_the_code_is_documented():
     codes = {
         v
-        for module in (dimensions, validate)
+        for module in (dimensions, sanity, sets, validate)
         for n, v in vars(module).items()
         if n.startswith("R_")
-        or n in ("UNMAPPED_CATEGORY", "CATEGORY_CONFLICT", "MISSING_DESCRIPTION", "MULTIPLE_PRICES")
+        or n
+        in (
+            "UNMAPPED_CATEGORY",
+            "CATEGORY_CONFLICT",
+            "MISSING_DESCRIPTION",
+            "MULTIPLE_PRICES",
+            "VARIANT_PICTURE_UNKNOWN",
+        )
     }
     codes = {c for c in codes if isinstance(c, str)}
     assert len(codes) >= 12

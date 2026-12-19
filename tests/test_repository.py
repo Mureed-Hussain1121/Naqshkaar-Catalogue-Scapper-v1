@@ -32,7 +32,7 @@ def make_clean(**overrides) -> CleanProduct:
         product_url="https://habitt.com/products/sofa-1",
         title="Sofa One",
         price=D("45999.00"),
-        category_slug="sofas",
+        category_slug="sofa",
         placement_type="floor",
         width_cm=D("200.0"),
         depth_cm=D("90.0"),
@@ -125,7 +125,7 @@ def test_new_product_is_stored_with_defaults_and_its_category(world):
         "scraped_spec",
         "floor",
     )
-    assert p.category_id == world[2]["sofas"] and p.is_active and p.last_scraped_at is not None
+    assert p.category_id == world[2]["sofa"] and p.is_active and p.last_scraped_at is not None
     assert (p.model_status, p.model3d_url, p.needs_model_refresh) == ("needs_model", None, False)
     assert p.review_reasons == ["missing_description"] and p.needs_review
 
@@ -173,7 +173,7 @@ def test_same_source_id_in_another_store_is_a_different_product(world):
 
 def test_a_category_change_is_an_update(world):
     save(world, make_clean())
-    assert save(world, make_clean(category_slug="armchairs")).changed == ["category_id"]
+    assert save(world, make_clean(category_slug="armchair")).changed == ["category_id"]
     assert save(world, make_clean(category_slug=None)).changed == ["category_id"]
     assert product(world).category_id is None
 

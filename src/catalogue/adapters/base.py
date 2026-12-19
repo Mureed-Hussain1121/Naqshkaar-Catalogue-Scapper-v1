@@ -21,6 +21,19 @@ class StoreConfigError(ValueError):
     """config/stores/<slug>.yaml is missing or invalid."""
 
 
+class StoreNotAllowed(Exception):
+    """We may not collect from this store: its terms of service forbid it, or nobody read them."""
+
+
+@dataclass(frozen=True)
+class StoreTerms:
+    """What a person found in the store's terms of service (config/stores/<slug>.yaml)."""
+
+    automated_collection: str  # allowed | not_mentioned | forbidden
+    checked: str  # the date they were read
+    note: str = ""
+
+
 @dataclass(frozen=True)
 class CollectionSpec:
     url: str
@@ -37,6 +50,7 @@ class StoreConfig:
     default_brand: str | None = None
     title_suffix: str | None = None
     max_pages: int = 30
+    terms: StoreTerms | None = None
     collections: tuple[CollectionSpec, ...] = field(default_factory=tuple)
 
     def only_category(self, name: str) -> StoreConfig:
@@ -44,6 +58,19 @@ class StoreConfig:
         wanted = name.strip().casefold()
         kept = tuple(c for c in self.collections if c.category.strip().casefold() == wanted)
         return replace(self, collections=kept)
+
+    def require_permission(self) -> None:
+        """Refuse to start unless a person read the store's terms and they do not forbid it."""
+        if self.terms is None:
+            raise StoreNotAllowed(
+                f"{self.name}: read its terms of service first and record them under `terms` in "
+                f"config/stores/{self.slug}.yaml"
+            )
+        if self.terms.automated_collection == "forbidden":
+            raise StoreNotAllowed(
+                f"{self.name}: its terms of service forbid automated collection "
+                f"(read {self.terms.checked}). {self.terms.note}".strip()
+            )
 
     @classmethod
     def load(cls, config_dir: Path, slug: str) -> StoreConfig:
@@ -63,6 +90,18 @@ class StoreConfig:
                     str(item["url"]), str(item["category"]), bool(item.get("enabled", True))
                 )
             )
+        terms = None
+        if data.get("terms"):
+            t = data["terms"]
+            verdict = str(t.get("automated_collection") or "")
+            if verdict not in ("allowed", "not_mentioned", "forbidden") or not t.get("checked"):
+                raise StoreConfigError(
+                    f"{path.name}: terms need 'checked' (a date) and 'automated_collection' "
+                    "(allowed, not_mentioned or forbidden)"
+                )
+            terms = StoreTerms(
+                verdict, str(t["checked"]), " ".join(str(t.get("note") or "").split())
+            )
         return cls(
             slug=data["slug"],
             name=data["name"],
@@ -71,6 +110,7 @@ class StoreConfig:
             default_brand=data.get("default_brand"),
             title_suffix=data.get("title_suffix"),
             max_pages=int(data.get("max_pages", 30)),
+            terms=terms,
             collections=tuple(collections),
         )
 
@@ -93,4 +133,8 @@ class BaseAdapter(Protocol):
 
     def extract(self, url: str, fetcher: Fetcher) -> RawProduct:
         """Fetch one product page and return what it says, uncleaned."""
+        ...
+
+    def extract_all(self, url: str, fetcher: Fetcher) -> list[RawProduct]:
+        """The same page as one record per colour and size (one record when there are none)."""
         ...

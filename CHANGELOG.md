@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.0.0
+
+**One contract with the dashboard and the app** (`contract/catalogue-product/v1`)
+- Category slugs are the app's own (`sofa`, `coffee_table`, `study_chair` ...). Migration 0005 converts existing rows and their review reasons.
+- `catalogue targets` picks the first 60 products to model and says what holds the others back.
+
+**Every colour and size is its own product**, with its own price, size, stock, picture and link (`line_id`, `variant_label`). A row from before
+becomes its first variant's row and keeps its id, model and hand-set size. Sets become `components` with their own sizes, or are flagged.
+
+**Size sanity:** a size that contradicts the name or the category is flagged and never published; it is never corrected silently.
+
+**Politeness:** a store is refused unless its terms were read and recorded; Interwood's forbid scraping, so it is not collected. Three 429/403
+answers end a run. Habitt's delay is 20 s.
+
+**Shared Shopify adapter** (`adapters/shopify.py`); Habitt keeps only its own page layout. `scripts/start.ps1` sets everything up on Windows.
+The database listens on port 5433, so it does not clash with the app's.
+
 ## 1.2.0
 
 **Categories a store got wrong**

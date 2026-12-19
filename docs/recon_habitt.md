@@ -1,5 +1,14 @@
 # Habitt recon report
 
+> **Update 2026-12-19, real HTML.** Terms read: `/policies/terms-of-service`, `/pages/terms-of-service-n` (warranty statements) and
+> `/pages/terms-amp-conditions-n` (orders, delivery, returns) say nothing about automated access. robots.txt allows `/products/` and
+> `/collections/` and disallows `/cart.js`, sorted and filtered collections, and recommendations; none of those is requested.
+> The product page carries the whole product as JSON in `<script type="application/json" data-section-type="static-product">`: every variant
+> with price (in paisa), stock and featured picture, and every picture with its full size. So one request gives every colour and size, and the
+> `.js` endpoints are not needed. `#site-main`, "About the Product" and the "Key: value" lines are confirmed. Sizes may also sit in the
+> variant's own name ("3-Seater (W:70 x D:27 x H:38.5 Inches)"). Habitt's own terms add: pictures "may include props or accessories for
+> display purposes only". It answered 429 after four pages at 4 s. Trimmed real pages: `tests/fixtures/habitt/real_*.html`.
+
 Date: 2026-11-25. Method: public web search plus fetching two live pages (a category page and a product
 page) with the assistant's web tools. These tools return a text rendering of a page, not the raw HTML,
 and cannot read `robots.txt`, sitemaps or JSON endpoints. Everything below is marked **Verified** (seen

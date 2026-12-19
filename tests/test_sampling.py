@@ -63,7 +63,7 @@ def world(db, config_dir):
         clean = CleanProduct(
             store_slug="habitt", source_product_id=f"p{n}", source_url=f"https://habitt.com/products/p{n}",
             product_url=f"https://habitt.com/products/p{n}", title=f"Sofa número {n}" if n == 1 else f"Sofa {n}",
-            price=D("45999") + n, category_slug="sofas", width_cm=D("200"), depth_cm=D("90"), height_cm=D("80"),
+            price=D("45999") + n, category_slug="sofa", width_cm=D("200"), depth_cm=D("90"), height_cm=D("80"),
             dimension_source="scraped_spec", dimension_confidence="high" if n <= 6 else "low",
             image_urls=[f"https://habitt.com/{n}.jpg"],
         )  # fmt: skip

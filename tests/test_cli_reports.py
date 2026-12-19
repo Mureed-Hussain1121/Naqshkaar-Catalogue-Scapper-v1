@@ -16,7 +16,8 @@ def test_report_quality_prints_and_saves(cli_db, tmp_path):
     out = tmp_path / "q.md"
     result = runner.invoke(app, ["report", "quality", "--output", str(out)])
     assert result.exit_code == 0, result.output
-    assert "# Catalogue quality report" in result.output and "| Sofas | 4 |" in result.output
+    assert "# Catalogue quality report" in result.output and "| Sofas | 3 |" in result.output
+    assert "| L-Shaped Sofas | 1 |" in result.output  # "Cloud" is an L-shape: its own category
     assert "Saved to" in result.output and out.read_text(encoding="utf-8").startswith(
         "# Catalogue quality report"
     )

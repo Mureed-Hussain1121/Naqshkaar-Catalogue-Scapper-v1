@@ -19,7 +19,7 @@ def test_clean_check_on_the_sample_file():
     assert result.exit_code == 0, result.output
     data = json.loads(result.stdout)
     assert data["price"] == "45999.00" and data["title"] == "Example 3 Seater Sofa - Grey"
-    assert data["category_slug"] == "sofas"
+    assert data["category_slug"] == "sofa"
     assert [data["width_cm"], data["depth_cm"], data["height_cm"]] == ["200.0", "90.0", "80.0"]
     assert data["image_urls"] == [
         "https://cdn.example.test/sofa-1.jpg",

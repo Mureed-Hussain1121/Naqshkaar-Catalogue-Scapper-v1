@@ -36,8 +36,9 @@ def test_real_store_config_loads(config):
     assert (config.slug, config.base_url, config.delay_seconds) == (
         "habitt",
         "https://habitt.com",
-        2.0,
+        20.0,  # Habitt answered 429 at 4 s
     )
+    config.require_permission()  # its terms were read and do not forbid it
     assert len(config.collections) >= 10 and all(
         c.url.startswith(BASE + "/collections/") for c in config.collections
     )
@@ -296,7 +297,7 @@ def test_full_page_cleans_to_real_dimensions_in_cm_and_flags_the_two_size_varian
         "PKR",
         True,
     )
-    assert c.attributes["original_price"] == "78000.00" and c.category_slug == "sofas"
+    assert c.attributes["original_price"] == "78000.00" and c.category_slug == "sofa"
     # 48 x 30 x 36 inches (the 2-seater, which is also the price shown) -> cm
     assert (c.width_cm, c.depth_cm, c.height_cm) == (D("121.9"), D("76.2"), D("91.4"))
     assert (c.dimension_source, c.dimension_confidence) == ("scraped_spec", "high")

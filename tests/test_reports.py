@@ -54,28 +54,28 @@ def catalogue(world):
     """6 sofas (one with an absurd price), 2 beds, 1 unmapped, 1 cheap rug, 1 inactive product."""
     engine, store_id, _ = world
     sofas = [
-        add(world, "s1", "Sofa 1", "sofas", 50000),
-        add(world, "s2", "Sofa 2", "sofas", 52000, conf="medium", source="parsed_text"),
+        add(world, "s1", "Sofa 1", "sofa", 50000),
+        add(world, "s2", "Sofa 2", "sofa", 52000, conf="medium", source="parsed_text"),
         add(
             world,
             "s3",
             "Sofa 3",
-            "sofas",
+            "sofa",
             48000,
             conf="low",
             source="category_default",
             reasons=["dimension_from_category_default:width,depth,height"],
         ),
-        add(world, "s4", "Sofa 4", "sofas", 55000),
-        add(world, "s5", "Sofa 5", "sofas", 51000, urls=()),
-        add(world, "s6", "Sofa 6 (typo in price)", "sofas", 2500000),
+        add(world, "s4", "Sofa 4", "sofa", 55000),
+        add(world, "s5", "Sofa 5", "sofa", 51000, urls=()),
+        add(world, "s6", "Sofa 6 (typo in price)", "sofa", 2500000),
     ]
-    add(world, "b1", "Bed 1", "beds", 90000)
+    add(world, "b1", "Bed 1", "bed", 90000)
     add(
         world,
         "b2",
         "Bed 2",
-        "beds",
+        "bed",
         95000,
         dims=None,
         reasons=["dimensions_missing:width,depth,height"],
@@ -88,8 +88,8 @@ def catalogue(world):
         1500,
         reasons=["unmapped_category", "missing_description"],
     )
-    add(world, "r1", "Cheap rug", "rugs", 50)
-    gone = add(world, "x1", "Discontinued", "sofas", 40000)
+    add(world, "r1", "Cheap rug", "rug", 50)
+    gone = add(world, "x1", "Discontinued", "sofa", 40000)
     with session_scope(engine) as s:
         s.execute(text("UPDATE products SET is_active=false WHERE id=:i"), {"i": gone})
         # one product is waiting for a model refresh
@@ -189,8 +189,8 @@ def test_runs_and_the_changes_made_by_the_latest_one(catalogue):
     with session_scope(engine) as s:
         run_id = repo.start_run(s, store_id)
     time.sleep(0.02)
-    add(catalogue, "n1", "Brand new sofa", "sofas", 60000)  # appears during the latest run
-    add(catalogue, "s1", "Sofa 1 renamed", "sofas", 50000)  # changes during the latest run
+    add(catalogue, "n1", "Brand new sofa", "sofa", 60000)  # appears during the latest run
+    add(catalogue, "s1", "Sofa 1 renamed", "sofa", 50000)  # changes during the latest run
     with session_scope(engine) as s:
         repo.finish_run(
             s,

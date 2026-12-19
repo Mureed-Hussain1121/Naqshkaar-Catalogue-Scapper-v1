@@ -99,7 +99,7 @@ def test_scrape_dry_run_prints_one_line_per_product_and_a_summary(fake_site):
         "Osborne Sofa" in result.output
         and "121.9x76.2x91.4 cm (scraped_spec/high)" in result.output
     )
-    assert "REVIEW" in result.output and "OK" in result.output and "sofas" in result.output
+    assert "REVIEW" in result.output and "OK" in result.output and "sofa" in result.output
     assert "Done: 4 product(s): 2 ok, 2 need review, 0 rejected, 0 errors." in result.output
 
 
