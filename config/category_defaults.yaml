@@ -1,25 +1,36 @@
 # Fallback dimensions in CENTIMETRES, used only when a product has no dimensions.
 # These are APPROXIMATE typical sizes and are meant to be edited by the team.
 # Products using them are marked dimension_source=category_default, confidence=low,
-# needs_review=true. Keys are category slugs from categories.yaml.
+# needs_review=true, and are never published. Keys are category slugs from categories.yaml.
 defaults:
-  sofas:          {width_cm: 200, depth_cm: 90,  height_cm: 85}   # 3-seater
-  armchairs:      {width_cm: 80,  depth_cm: 85,  height_cm: 85}
-  coffee-tables:  {width_cm: 100, depth_cm: 55,  height_cm: 45}
-  tv-units:       {width_cm: 150, depth_cm: 40,  height_cm: 50}
-  side-tables:    {width_cm: 45,  depth_cm: 45,  height_cm: 55}
-  beds:           {width_cm: 160, depth_cm: 205, height_cm: 100}  # incl. headboard
-  wardrobes:      {width_cm: 120, depth_cm: 55,  height_cm: 200}
-  dressers:       {width_cm: 120, depth_cm: 45,  height_cm: 80}
-  nightstands:    {width_cm: 45,  depth_cm: 40,  height_cm: 55}
-  dining-tables:  {width_cm: 160, depth_cm: 90,  height_cm: 75}
-  dining-chairs:  {width_cm: 45,  depth_cm: 50,  height_cm: 90}
-  desks:          {width_cm: 120, depth_cm: 60,  height_cm: 75}
-  office-chairs:  {width_cm: 60,  depth_cm: 60,  height_cm: 105}
-  bookshelves:    {width_cm: 80,  depth_cm: 30,  height_cm: 180}
-  floor-lamps:    {width_cm: 35,  depth_cm: 35,  height_cm: 160}
-  ceiling-lights: {width_cm: 50,  depth_cm: 50,  height_cm: 30}
-  wall-lights:    {width_cm: 15,  depth_cm: 10,  height_cm: 25}
-  rugs:           {width_cm: 200, depth_cm: 140, height_cm: 1.5}
-  mirrors:        {width_cm: 60,  depth_cm: 3,   height_cm: 90}
-  wall-art:       {width_cm: 60,  depth_cm: 3,   height_cm: 80}
+  sofa:              {width_cm: 200, depth_cm: 90,  height_cm: 85}   # 3-seater
+  sofa_set_l_corner: {width_cm: 260, depth_cm: 180, height_cm: 85}
+  sofa_cum_bed:      {width_cm: 190, depth_cm: 90,  height_cm: 85}
+  armchair:          {width_cm: 80,  depth_cm: 85,  height_cm: 85}
+  coffee_table:      {width_cm: 100, depth_cm: 55,  height_cm: 45}
+  tv_unit:           {width_cm: 150, depth_cm: 40,  height_cm: 50}
+  side_table:        {width_cm: 45,  depth_cm: 45,  height_cm: 55}
+  display_cabinet:   {width_cm: 90,  depth_cm: 40,  height_cm: 180}
+  bed:               {width_cm: 160, depth_cm: 205, height_cm: 100}  # incl. headboard
+  bed_king:          {width_cm: 195, depth_cm: 215, height_cm: 110}
+  bed_double:        {width_cm: 160, depth_cm: 210, height_cm: 105}
+  bed_single:        {width_cm: 105, depth_cm: 205, height_cm: 95}
+  bed_bunk:          {width_cm: 105, depth_cm: 210, height_cm: 165}
+  wardrobe:          {width_cm: 120, depth_cm: 55,  height_cm: 200}
+  wardrobe_wooden:   {width_cm: 120, depth_cm: 55,  height_cm: 200}
+  dresser:           {width_cm: 120, depth_cm: 45,  height_cm: 80}
+  chest:             {width_cm: 90,  depth_cm: 45,  height_cm: 90}
+  nightstand:        {width_cm: 45,  depth_cm: 40,  height_cm: 55}
+  dining_table:      {width_cm: 160, depth_cm: 90,  height_cm: 75}
+  chair:             {width_cm: 45,  depth_cm: 50,  height_cm: 90}
+  sideboard:         {width_cm: 140, depth_cm: 42,  height_cm: 85}
+  desk:              {width_cm: 120, depth_cm: 60,  height_cm: 75}
+  study_chair:       {width_cm: 60,  depth_cm: 60,  height_cm: 105}
+  bookshelf:         {width_cm: 80,  depth_cm: 30,  height_cm: 180}
+  shoe_rack:         {width_cm: 80,  depth_cm: 35,  height_cm: 90}
+  lamp:              {width_cm: 35,  depth_cm: 35,  height_cm: 160}
+  ceiling_light:     {width_cm: 50,  depth_cm: 50,  height_cm: 30}
+  wall_light:        {width_cm: 15,  depth_cm: 10,  height_cm: 25}
+  rug:               {width_cm: 200, depth_cm: 140, height_cm: 1.5}
+  mirror:            {width_cm: 60,  depth_cm: 3,   height_cm: 90}
+  wall_art:          {width_cm: 60,  depth_cm: 3,   height_cm: 80}

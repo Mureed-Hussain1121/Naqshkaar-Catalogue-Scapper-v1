@@ -190,6 +190,11 @@ class Product(Base):
         ARRAY(Text), server_default=text("'{}'::text[]")
     )
 
+    # Each colour and size is its own product; line_id groups them, variant_label tells them apart
+    line_id: Mapped[str | None] = mapped_column(String(200), index=True)
+    variant_label: Mapped[str | None] = mapped_column(String(120))
+    components: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
+
     product_url: Mapped[str] = mapped_column(Text)  # the retailer page used by the Buy button
     attributes: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
@@ -232,6 +237,8 @@ class ProductImage(Base):
     source_url_hash: Mapped[str] = mapped_column(String(64))
     position: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     is_primary: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    width_px: Mapped[int | None] = mapped_column(Integer)  # the store's full resolution
+    height_px: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     product: Mapped[Product] = relationship(back_populates="images")

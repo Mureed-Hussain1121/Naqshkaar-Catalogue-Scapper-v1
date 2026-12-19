@@ -2,7 +2,15 @@
 slug: habitt
 name: Habitt
 base_url: https://habitt.com
-delay_seconds: 2.0                 # polite delay between requests (robots.txt Crawl-delay wins if larger)
+delay_seconds: 20.0                # between requests (robots.txt Crawl-delay wins if larger). Habitt answered 429
+                                   # after four pages at 4 s on 2026-12-19, so go slowly; never below 3.
+# Read by a person before the first request; the scraper refuses to start without it.
+terms:
+  checked: 2026-12-19
+  automated_collection: not_mentioned
+  note: >
+    /policies/terms-of-service, /pages/terms-of-service-n (both a warranty statement) and
+    /pages/terms-amp-conditions-n say nothing about automated access. robots.txt allows /products/ and /collections/.
 default_brand: Habitt              # used when a product page names no brand
 title_suffix: " - Habitt"          # removed from page titles ("Osborne Sofa - Habitt" -> "Osborne Sofa")
 max_pages: 30                      # safety cap on pagination per collection

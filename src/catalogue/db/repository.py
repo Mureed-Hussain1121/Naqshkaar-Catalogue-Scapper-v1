@@ -45,6 +45,7 @@ SCRAPED_FIELDS = (
     "width_cm", "depth_cm", "height_cm", "dimension_source", "dimension_confidence",
     "placement_type", "needs_review", "review_reasons",
     "source_url", "product_url", "attributes", "category_id",
+    "line_id", "variant_label", "components",
 )  # fmt: skip
 DIMENSION_FIELDS = ("width_cm", "depth_cm", "height_cm", "dimension_source", "dimension_confidence")
 DIMENSION_VALUE_FIELDS = ("width_cm", "depth_cm", "height_cm")
@@ -81,7 +82,7 @@ def active_count(session: Session, store_id: int) -> int:
 
 
 def is_category_reason(reason: str) -> bool:
-    """'unmapped_category' or 'category_conflict:armchairs'."""
+    """'unmapped_category' or 'category_conflict:armchair'."""
     return reason.split(":", 1)[0] in (UNMAPPED_CATEGORY, CATEGORY_CONFLICT)
 
 
@@ -182,7 +183,29 @@ def _values_from_clean(clean: CleanProduct, category_id: int | None) -> dict[str
         "product_url": clean.product_url,
         "attributes": dict(clean.attributes),
         "category_id": category_id,
+        "line_id": clean.line_id,
+        "variant_label": clean.variant_label,
+        "components": clean.components,
     }
+
+
+def adopt_single_row(
+    session: Session, store_id: int, handle: str | None, source_product_id: str
+) -> None:
+    """Before variants were split, a product with several was ONE row, named by its handle, holding
+    the first variant. That row becomes the first variant's row, so its id, its 3D model and any
+    size or category a person set are kept instead of being left behind on a dead row."""
+    if not handle or handle == source_product_id:
+        return
+    taken = select(Product.id).where(
+        Product.store_id == store_id, Product.source_product_id == source_product_id
+    )
+    if session.scalar(taken) is None:
+        session.execute(
+            update(Product)
+            .where(Product.store_id == store_id, Product.source_product_id == handle)
+            .values(source_product_id=source_product_id, updated_at=Product.updated_at)
+        )
 
 
 def upsert_product(
@@ -286,7 +309,13 @@ def _url_hash(url: str) -> str:
     return hashlib.sha256(url.encode("utf-8")).hexdigest()
 
 
-def sync_images(session: Session, product_id: int, urls: list[str], max_images: int) -> ImageSync:
+def sync_images(
+    session: Session,
+    product_id: int,
+    urls: list[str],
+    max_images: int,
+    sizes: dict[str, tuple[int, int]] | None = None,
+) -> ImageSync:
     """Make product_images match `urls` (first = primary, at most `max_images`).
 
     Rows record the SOURCE url of each picture; nothing is downloaded here. Images that are no
@@ -320,6 +349,7 @@ def sync_images(session: Session, product_id: int, urls: list[str], max_images: 
 
     for position, (url, digest) in enumerate(desired):
         row = existing.get(digest)
+        width, height = (sizes or {}).get(url, (None, None))
         if row is None:
             session.add(
                 ProductImage(
@@ -328,10 +358,14 @@ def sync_images(session: Session, product_id: int, urls: list[str], max_images: 
                     source_url_hash=digest,
                     position=position,
                     is_primary=position == 0,
+                    width_px=width,
+                    height_px=height,
                 )
             )
             result.added += 1
         else:
+            if width and height:
+                row.width_px, row.height_px = width, height
             row.position = position
             row.is_primary = position == 0
     session.flush()
@@ -364,7 +398,9 @@ def save_product(
     upsert = upsert_product(
         session, store_id, clean, category_id_by_slug, touch_scraped_at=touch_scraped_at
     )
-    images = sync_images(session, upsert.product_id, clean.image_urls, max_images)
+    images = sync_images(
+        session, upsert.product_id, clean.image_urls, max_images, clean.image_sizes
+    )
     flagged = False
     if upsert.action != "new" and (upsert.dimensions_changed or images.primary_changed):
         flagged = flag_model_refresh(session, upsert.product_id)

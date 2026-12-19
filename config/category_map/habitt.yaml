@@ -4,15 +4,15 @@
 # one of our leaf names ("Sofas", "Dining Chairs", "Wardrobes", "Mirrors") match automatically.
 # Names below were taken from Habitt's navigation menu.
 map:
-  "King Size Beds": beds
-  "Queen Size Beds": beds
-  "Single Beds": beds
-  "Bed Side Tables": nightstands
-  "Mirror & Dressers & Chester": dressers
-  "Coffee & Center Tables": coffee-tables
-  "Side & End Tables": side-tables
-  "TV Stands & Entertainment Units": tv-units
-  "Seating & Chairs": armchairs
-  "Desks & Tables": desks
-  "Home Rugs": rugs
-  "Mirror": mirrors
+  "King Size Beds": bed
+  "Queen Size Beds": bed
+  "Single Beds": bed
+  "Bed Side Tables": nightstand
+  "Mirror & Dressers & Chester": dresser
+  "Coffee & Center Tables": coffee_table
+  "Side & End Tables": side_table
+  "TV Stands & Entertainment Units": tv_unit
+  "Seating & Chairs": armchair
+  "Desks & Tables": desk
+  "Home Rugs": rug
+  "Mirror": mirror

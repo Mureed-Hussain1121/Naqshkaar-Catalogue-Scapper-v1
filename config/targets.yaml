@@ -1,0 +1,13 @@
+# The first 60 products to make 3D models for. `catalogue targets` picks them; it never lowers the bar
+# to reach a number. A group takes its products from its categories, the best pictures first.
+minimum_picture_px: 1000   # shortest side of the main picture at the store's full resolution
+per_line: 2                # at most this many colours or sizes of one product
+groups:
+  - {name: Sofas, count: 10, categories: [sofa, sofa_set_l_corner, sofa_cum_bed]}
+  - {name: Beds, count: 10, categories: [bed_king, bed_double, bed_single, bed, bed_bunk]}
+  - {name: Wardrobes, count: 8, categories: [wardrobe, wardrobe_wooden]}
+  - {name: "Side, coffee and bedside tables", count: 10, categories: [coffee_table, side_table, nightstand]}
+  - {name: Chairs, count: 8, categories: [armchair, chair, study_chair]}
+  - {name: Dining, count: 4, categories: [dining_table]}
+  - {name: Desks, count: 4, categories: [desk]}
+  - {name: "TV units, dressers and shelves", count: 6, categories: [tv_unit, dresser, chest, bookshelf, display_cabinet, sideboard]}

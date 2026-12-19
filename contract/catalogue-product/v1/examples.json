@@ -1,0 +1,206 @@
+{
+  "valid": [
+    {
+      "source_product_id": "billy-2-seater-sofa-1~47193560383706",
+      "line_id": "habitt:9107689898202",
+      "variant_label": "2 Seater / Red",
+      "name": "Billy 2 Seater Sofa (Red)",
+      "category": "sofa",
+      "type": null,
+      "description": "Solid wood and plywood frame with suede upholstery.",
+      "brand": "Habitt",
+      "retailer": "Habitt",
+      "product_url": "https://habitt.com/products/billy-2-seater-sofa-1?variant=47193560383706",
+      "price": "33999.00",
+      "currency": "PKR",
+      "price_checked_at": "2026-12-19T08:30:00+00:00",
+      "in_stock": true,
+      "is_active": true,
+      "width": "119.4",
+      "depth": "71.1",
+      "height": "71.1",
+      "dimension_unit": "cm",
+      "dimension_source": "scraped_spec",
+      "dimension_confidence": "high",
+      "color": "Red",
+      "material": "Suede Fabric",
+      "components": null,
+      "model_path": "models/sofa/billy-2-seater-sofa-red-0a1b2c3d.glb",
+      "thumbnail_path": "thumbnails/sofa/billy-2-seater-sofa-red-0a1b2c3d.webp",
+      "model_format": "glb"
+    },
+    {
+      "source_product_id": "example-wardrobe",
+      "line_id": "habitt:100",
+      "variant_label": null,
+      "name": "Example 2-Door Wardrobe",
+      "category": "wardrobe_wooden",
+      "type": null,
+      "description": "Solid wood and plywood frame with suede upholstery.",
+      "brand": "Habitt",
+      "retailer": "Habitt",
+      "product_url": "https://habitt.com/products/example-wardrobe",
+      "price": "85000.00",
+      "currency": "PKR",
+      "price_checked_at": "2026-12-19T08:30:00+00:00",
+      "in_stock": false,
+      "is_active": true,
+      "width": "91.4",
+      "depth": "55.9",
+      "height": "198.1",
+      "dimension_unit": "cm",
+      "dimension_source": "manual",
+      "dimension_confidence": "high",
+      "color": null,
+      "material": "Engineered Wood",
+      "components": null,
+      "model_path": "models/wardrobe_wooden/example-wardrobe-1b2c3d4e.glb",
+      "thumbnail_path": "thumbnails/wardrobe_wooden/example-wardrobe-1b2c3d4e.webp",
+      "model_format": "glb"
+    },
+    {
+      "source_product_id": "example-bed-set~2",
+      "line_id": "habitt:200",
+      "variant_label": "King",
+      "name": "Example King Bed & 2 Side Tables",
+      "category": "bed_king",
+      "type": null,
+      "description": "Solid wood and plywood frame with suede upholstery.",
+      "brand": "Habitt",
+      "retailer": "Habitt",
+      "product_url": "https://habitt.com/products/example-bed-set?variant=2",
+      "price": "178500.50",
+      "currency": "PKR",
+      "price_checked_at": "2026-12-19T08:30:00+00:00",
+      "in_stock": null,
+      "is_active": true,
+      "width": "198.1",
+      "depth": "213.4",
+      "height": "109.2",
+      "dimension_unit": "cm",
+      "dimension_source": "parsed_text",
+      "dimension_confidence": "medium",
+      "color": "Walnut",
+      "material": null,
+      "components": [
+        {
+          "name": "King bed",
+          "category": "bed_king",
+          "quantity": 1,
+          "width": "198.1",
+          "depth": "213.4",
+          "height": "109.2"
+        },
+        {
+          "name": "Side table",
+          "category": "nightstand",
+          "quantity": 2,
+          "width": "45.7",
+          "depth": "40.6",
+          "height": "50.8"
+        }
+      ],
+      "model_path": "models/bed_king/example-bed-set-2c3d4e5f.glb",
+      "thumbnail_path": "thumbnails/bed_king/example-bed-set-2c3d4e5f.webp",
+      "model_format": "glb"
+    }
+  ],
+  "invalid": [
+    {
+      "why": "a price sent as a number",
+      "change": {
+        "price": 33999.0
+      }
+    },
+    {
+      "why": "a price without two places",
+      "change": {
+        "price": "33999"
+      }
+    },
+    {
+      "why": "a free product",
+      "change": {
+        "price": "0.00"
+      }
+    },
+    {
+      "why": "a size sent as a number",
+      "change": {
+        "width": 119.4
+      }
+    },
+    {
+      "why": "a zero size",
+      "change": {
+        "depth": "0.0"
+      }
+    },
+    {
+      "why": "the dashboard's former plural category",
+      "change": {
+        "category": "coffee-tables"
+      }
+    },
+    {
+      "why": "a category the app does not have",
+      "change": {
+        "category": "ceiling_light"
+      }
+    },
+    {
+      "why": "a size guessed from the category",
+      "change": {
+        "dimension_source": "category_default"
+      }
+    },
+    {
+      "why": "a low-confidence size",
+      "change": {
+        "dimension_confidence": "low"
+      }
+    },
+    {
+      "why": "a link that is not https",
+      "change": {
+        "product_url": "http://habitt.com/products/x"
+      }
+    },
+    {
+      "why": "a link with credentials",
+      "change": {
+        "product_url": "https://a:b@habitt.com/products/x"
+      }
+    },
+    {
+      "why": "a date without a time zone",
+      "change": {
+        "price_checked_at": "2026-12-19T08:30:00"
+      }
+    },
+    {
+      "why": "a model outside the models folder",
+      "change": {
+        "model_path": "../models/sofa/x.glb"
+      }
+    },
+    {
+      "why": "an unknown field",
+      "change": {
+        "secret": "x"
+      }
+    },
+    {
+      "why": "a set whose part has no size",
+      "change": {
+        "components": [
+          {
+            "name": "Side table",
+            "category": "nightstand",
+            "quantity": 2
+          }
+        ]
+      }
+    }
+  ]
+}

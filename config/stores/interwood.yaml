@@ -1,0 +1,12 @@
+# Interwood (https://interwood.pk), a Shopify store. NOT COLLECTED: its terms of service forbid it.
+# docs/recon_interwood.md quotes them. The scraper refuses to start for this store, whatever the command.
+slug: interwood
+name: Interwood
+base_url: https://interwood.pk
+terms:
+  checked: 2026-12-19
+  automated_collection: forbidden
+  note: >
+    Section 12 forbids using the site or its content "to spam, phish, pharm, pretext, spider, crawl, or scrape".
+    Written permission from Interwood is needed first.
+collections: []

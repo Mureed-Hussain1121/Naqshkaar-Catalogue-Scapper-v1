@@ -1,0 +1,347 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://naqshkaar.app/contracts/catalogue-product/v1",
+  "title": "Published catalogue product, version 1",
+  "description": "One row of the Supabase `products` table: what the dashboard writes and the Naqshkaar app reads. The same file is kept in three repositories (scraper, 3D pipeline, app). Change it in all three together and give it a new version when the meaning of a field changes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "source_product_id",
+    "line_id",
+    "variant_label",
+    "name",
+    "category",
+    "retailer",
+    "product_url",
+    "price",
+    "currency",
+    "price_checked_at",
+    "in_stock",
+    "is_active",
+    "width",
+    "depth",
+    "height",
+    "dimension_unit",
+    "dimension_source",
+    "dimension_confidence",
+    "color",
+    "material",
+    "components",
+    "model_path",
+    "thumbnail_path",
+    "model_format"
+  ],
+  "properties": {
+    "source_product_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "The store's own id for this exact product (one colour, one size). Unique within a retailer."
+    },
+    "line_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Groups the colours and sizes of one product: '<store>:<the store's product id>'."
+    },
+    "variant_label": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "What sets this row apart inside its line, as the store words it ('Red', '3 Seater'). Null when the product has no variants."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "The name people see, variant included."
+    },
+    "category": {
+      "enum": [
+        "bed",
+        "bed_single",
+        "bed_double",
+        "bed_king",
+        "bed_bunk",
+        "bed_set",
+        "mattress",
+        "nightstand",
+        "dresser",
+        "wardrobe",
+        "wardrobe_wooden",
+        "wardrobe_steel",
+        "chest",
+        "sofa",
+        "sofa_set_3_1_1",
+        "sofa_set_3_2_1",
+        "sofa_set_l_corner",
+        "sofa_cum_bed",
+        "armchair",
+        "coffee_table",
+        "side_table",
+        "tv_unit",
+        "display_cabinet",
+        "bookshelf",
+        "floor_seating",
+        "takht",
+        "rug",
+        "curtain",
+        "lamp",
+        "mirror",
+        "wall_art",
+        "wall_shelf",
+        "planter",
+        "decor",
+        "dining_table",
+        "dining_table_4",
+        "dining_table_6",
+        "dining_table_8",
+        "dining_set",
+        "chair",
+        "study_chair",
+        "plastic_chair",
+        "sideboard",
+        "crockery_cabinet",
+        "desk",
+        "computer_table",
+        "storage",
+        "shoe_rack",
+        "folding_table",
+        "iron_stand"
+      ],
+      "description": "A slug of the app's taxonomy (backend/seeds/taxonomy.json). A product without a fitting slug is not published."
+    },
+    "type": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 60,
+      "description": "Not used by version 1. Old rows carry the dashboard's former category here."
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 5000,
+      "description": "Plain text."
+    },
+    "brand": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "The maker, when the store names one."
+    },
+    "retailer": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "description": "The store's name exactly as in the app's retailers list."
+    },
+    "product_url": {
+      "type": "string",
+      "pattern": "^https://[^\\s/@:]+(/\\S*)?$",
+      "maxLength": 2048,
+      "description": "The product's page on the retailer's own site: https, no credentials, no port."
+    },
+    "price": {
+      "type": "string",
+      "pattern": "^(?!0+(\\.0+)?$)[0-9]{1,9}\\.[0-9]{2}$",
+      "description": "PKR as decimal text with two places, more than 0. Never a JSON number."
+    },
+    "currency": {
+      "const": "PKR"
+    },
+    "price_checked_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+      "description": "When the price and stock were read from the store, with a time zone."
+    },
+    "in_stock": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "False: not offered in new designs. Null: the store does not say."
+    },
+    "is_active": {
+      "type": "boolean",
+      "description": "False: the store no longer lists it. Rows are never deleted."
+    },
+    "width": {
+      "type": "string",
+      "pattern": "^(?!0+(\\.0+)?$)[0-9]{1,4}(\\.[0-9]{1,2})?$",
+      "description": "Left to right across the front, centimetres as decimal text. Never a JSON number."
+    },
+    "depth": {
+      "type": "string",
+      "pattern": "^(?!0+(\\.0+)?$)[0-9]{1,4}(\\.[0-9]{1,2})?$",
+      "description": "Front to back, centimetres as decimal text."
+    },
+    "height": {
+      "type": "string",
+      "pattern": "^(?!0+(\\.0+)?$)[0-9]{1,4}(\\.[0-9]{1,2})?$",
+      "description": "Floor to top, centimetres as decimal text."
+    },
+    "dimension_unit": {
+      "const": "cm"
+    },
+    "dimension_source": {
+      "enum": [
+        "scraped_spec",
+        "parsed_text",
+        "manual"
+      ],
+      "description": "Where the size came from. A size guessed from the category is never published."
+    },
+    "dimension_confidence": {
+      "enum": [
+        "high",
+        "medium"
+      ],
+      "description": "A low-confidence size is never published."
+    },
+    "color": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "The colour as the store words it."
+    },
+    "material": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "The main material as the store words it."
+    },
+    "components": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "maxItems": 10,
+      "description": "The parts of a set, each with its own size. Null for a single piece. width, depth and height above are then the size of the largest part.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "category",
+          "quantity",
+          "width",
+          "depth",
+          "height"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "What the part is."
+          },
+          "category": {
+            "enum": [
+              "bed",
+              "bed_single",
+              "bed_double",
+              "bed_king",
+              "bed_bunk",
+              "bed_set",
+              "mattress",
+              "nightstand",
+              "dresser",
+              "wardrobe",
+              "wardrobe_wooden",
+              "wardrobe_steel",
+              "chest",
+              "sofa",
+              "sofa_set_3_1_1",
+              "sofa_set_3_2_1",
+              "sofa_set_l_corner",
+              "sofa_cum_bed",
+              "armchair",
+              "coffee_table",
+              "side_table",
+              "tv_unit",
+              "display_cabinet",
+              "bookshelf",
+              "floor_seating",
+              "takht",
+              "rug",
+              "curtain",
+              "lamp",
+              "mirror",
+              "wall_art",
+              "wall_shelf",
+              "planter",
+              "decor",
+              "dining_table",
+              "dining_table_4",
+              "dining_table_6",
+              "dining_table_8",
+              "dining_set",
+              "chair",
+              "study_chair",
+              "plastic_chair",
+              "sideboard",
+              "crockery_cabinet",
+              "desk",
+              "computer_table",
+              "storage",
+              "shoe_rack",
+              "folding_table",
+              "iron_stand"
+            ]
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "width": {
+            "type": "string",
+            "pattern": "^(?!0+(\\.0+)?$)[0-9]{1,4}(\\.[0-9]{1,2})?$",
+            "description": "Centimetres as decimal text, more than 0. Never a JSON number."
+          },
+          "depth": {
+            "type": "string",
+            "pattern": "^(?!0+(\\.0+)?$)[0-9]{1,4}(\\.[0-9]{1,2})?$",
+            "description": "Centimetres as decimal text, more than 0. Never a JSON number."
+          },
+          "height": {
+            "type": "string",
+            "pattern": "^(?!0+(\\.0+)?$)[0-9]{1,4}(\\.[0-9]{1,2})?$",
+            "description": "Centimetres as decimal text, more than 0. Never a JSON number."
+          }
+        }
+      }
+    },
+    "model_path": {
+      "type": "string",
+      "pattern": "^models/[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*){1,3}\\.glb$",
+      "description": "Path in the storage bucket. glTF 2.0 binary, metres, +Y up, front facing +Z, standing on y = 0, at the listed size."
+    },
+    "thumbnail_path": {
+      "type": "string",
+      "pattern": "^thumbnails/[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*){1,3}\\.(webp|jpg|jpeg|png)$"
+    },
+    "model_format": {
+      "const": "glb"
+    }
+  }
+}

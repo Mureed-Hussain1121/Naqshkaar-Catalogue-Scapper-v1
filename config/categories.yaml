@@ -1,4 +1,10 @@
 # Our own category tree. Top level = room; leaves = what a user actually places.
+#
+# A leaf's slug is the Naqshkaar app's own category (its taxonomy, also the `category` list in
+# contract/catalogue-product/v1/schema.json), so a product means the same thing from here to the app.
+# `published: false` marks a leaf the app has no category for: its products are kept but never
+# published, and never forced into another category.
+#
 # placement_type (leaves only): floor | wall | ceiling | surface
 #
 # keywords (leaves only, optional): words a product TITLE uses for this category. They never decide
@@ -7,62 +13,85 @@
 # "Arlo Chair" found in the Sofas collection. Matching ignores case, punctuation and a plural "s".
 # Words that a whole family shares (chair, table) are listed in EVERY member of that family, so a
 # plain "Zen Chair" in Office Chairs is never flagged. A category without keywords is never flagged.
+#
+# refine (leaves only, optional): the store's own words in the title or variant that say which KIND
+# of this category it is: "L Shape" makes a sofa a corner sofa, "King" makes a bed a king bed.
 categories:
   - name: Living Room
     slug: living-room
     children:
-      - {name: Sofas, slug: sofas, placement_type: floor,
-         keywords: [sofa, couch, sectional, settee, loveseat, futon]}
-      - {name: Armchairs, slug: armchairs, placement_type: floor,
+      - {name: Sofas, slug: sofa, placement_type: floor,
+         keywords: [sofa, couch, sectional, settee, loveseat, futon],
+         refine: {sofa_cum_bed: [sofa cum bed, sofa cumbed, sofa bed], sofa_set_l_corner: [l shape, l shaped, corner sofa, sectional]}}
+      - {name: L-Shaped Sofas, slug: sofa_set_l_corner, placement_type: floor,
+         keywords: [sofa, couch, sectional]}
+      - {name: Sofa Cum Beds, slug: sofa_cum_bed, placement_type: floor,
+         keywords: [sofa, bed, futon]}
+      - {name: Armchairs, slug: armchair, placement_type: floor,
          keywords: [armchair, arm chair, accent chair, lounge chair, wing chair, rocking chair, recliner, chair]}
-      - {name: Coffee Tables, slug: coffee-tables, placement_type: floor,
+      - {name: Coffee Tables, slug: coffee_table, placement_type: floor,
          keywords: [coffee table, centre table, center table, table]}
-      - {name: TV Units, slug: tv-units, placement_type: floor,
+      - {name: TV Units, slug: tv_unit, placement_type: floor,
          keywords: [tv unit, tv stand, tv cabinet, tv console, tv table, media unit, entertainment unit]}
-      - {name: Side Tables, slug: side-tables, placement_type: floor,
+      - {name: Side Tables, slug: side_table, placement_type: floor,
          keywords: [side table, end table, accent table, nesting table, table]}
+      - {name: Display Cabinets, slug: display_cabinet, placement_type: floor,
+         keywords: [display cabinet, showcase]}
   - name: Bedroom
     slug: bedroom
     children:
-      - {name: Beds, slug: beds, placement_type: floor,
-         keywords: [bed, bed set, headboard]}
-      - {name: Wardrobes, slug: wardrobes, placement_type: floor,
+      - {name: Beds, slug: bed, placement_type: floor,
+         keywords: [bed, bed set, headboard],
+         refine: {bed_bunk: [bunk bed], bed_king: [king], bed_double: [queen, double], bed_single: [single]}}
+      - {name: King Beds, slug: bed_king, placement_type: floor, keywords: [bed, headboard]}
+      - {name: Double Beds, slug: bed_double, placement_type: floor, keywords: [bed, headboard]}
+      - {name: Single Beds, slug: bed_single, placement_type: floor, keywords: [bed, headboard]}
+      - {name: Bunk Beds, slug: bed_bunk, placement_type: floor, keywords: [bed]}
+      - {name: Wardrobes, slug: wardrobe, placement_type: floor,
          keywords: [wardrobe, almirah, closet, cupboard, armoire]}
-      - {name: Dressers, slug: dressers, placement_type: floor,
+      - {name: Wooden Wardrobes, slug: wardrobe_wooden, placement_type: floor,
+         keywords: [wardrobe, almirah, closet, cupboard, armoire]}
+      - {name: Dressers, slug: dresser, placement_type: floor,
          keywords: [dresser, dressing table, chester, chest of drawers, vanity]}
-      - {name: Nightstands, slug: nightstands, placement_type: floor,
+      - {name: Chests of Drawers, slug: chest, placement_type: floor,
+         keywords: [chester, chest of drawers, chest]}
+      - {name: Nightstands, slug: nightstand, placement_type: floor,
          keywords: [nightstand, night stand, bedside table, bed side table, side table, table]}
   - name: Dining
     slug: dining
     children:
-      - {name: Dining Tables, slug: dining-tables, placement_type: floor,
+      - {name: Dining Tables, slug: dining_table, placement_type: floor,
          keywords: [dining table, dining set, table]}
-      - {name: Dining Chairs, slug: dining-chairs, placement_type: floor,
+      - {name: Dining Chairs, slug: chair, placement_type: floor,
          keywords: [dining chair, chair]}
+      - {name: Sideboards, slug: sideboard, placement_type: floor,
+         keywords: [sideboard, buffet, console table, console]}
   - name: Office
     slug: office
     children:
-      - {name: Desks, slug: desks, placement_type: floor,
+      - {name: Desks, slug: desk, placement_type: floor,
          keywords: [desk, study table, computer table, office table, writing table, workstation, table]}
-      - {name: Office Chairs, slug: office-chairs, placement_type: floor,
+      - {name: Office Chairs, slug: study_chair, placement_type: floor,
          keywords: [office chair, executive chair, ergonomic chair, gaming chair, computer chair, revolving chair, visitor chair, chair]}
-      - {name: Bookshelves, slug: bookshelves, placement_type: floor,
+      - {name: Bookshelves, slug: bookshelf, placement_type: floor,
          keywords: [bookshelf, bookshelves, book shelf, bookcase, book rack]}
+      - {name: Shoe Racks, slug: shoe_rack, placement_type: floor,
+         keywords: [shoe rack, shoe cabinet]}
   - name: Lighting
     slug: lighting
     children:
-      - {name: Floor Lamps, slug: floor-lamps, placement_type: floor,
+      - {name: Floor Lamps, slug: lamp, placement_type: floor,
          keywords: [floor lamp, standing lamp]}
-      - {name: Ceiling Lights, slug: ceiling-lights, placement_type: ceiling,
+      - {name: Ceiling Lights, slug: ceiling_light, placement_type: ceiling, published: false,
          keywords: [ceiling light, ceiling lamp, chandelier, pendant light, hanging light]}
-      - {name: Wall Lights, slug: wall-lights, placement_type: wall,
+      - {name: Wall Lights, slug: wall_light, placement_type: wall, published: false,
          keywords: [wall light, wall lamp, sconce]}
   - name: Decor
-    slug: decor
+    slug: decor-items
     children:
-      - {name: Rugs, slug: rugs, placement_type: floor,
+      - {name: Rugs, slug: rug, placement_type: floor,
          keywords: [rug, carpet]}
-      - {name: Mirrors, slug: mirrors, placement_type: wall,
+      - {name: Mirrors, slug: mirror, placement_type: wall,
          keywords: [mirror]}
-      - {name: Wall Art, slug: wall-art, placement_type: wall,
+      - {name: Wall Art, slug: wall_art, placement_type: wall,
          keywords: [wall art, painting, canvas]}

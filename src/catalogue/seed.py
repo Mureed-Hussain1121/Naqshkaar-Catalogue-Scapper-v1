@@ -91,6 +91,12 @@ def flatten_categories(config_dir: Path) -> list[dict[str, Any]]:
                 isinstance(k, str) and k.strip() for k in keywords
             ):
                 raise SeedConfigError(f"'{slug}': keywords must be a list of words")
+            refine = node.get("refine") or {}
+            published = node.get("published", True)
+            if children and ("refine" in node or "published" in node):
+                raise SeedConfigError(f"'{slug}': only leaf categories have refine or published")
+            if not isinstance(published, bool):
+                raise SeedConfigError(f"'{slug}': published must be true or false")
             flat.append(
                 {
                     "slug": slug,
@@ -99,6 +105,8 @@ def flatten_categories(config_dir: Path) -> list[dict[str, Any]]:
                     "placement_type": placement,
                     "is_leaf": not children,
                     "keywords": tuple(k.strip() for k in keywords),
+                    "published": published,
+                    "refine": {str(k): tuple(str(x) for x in v) for k, v in refine.items()},
                 }
             )
             walk(children, slug)
@@ -106,6 +114,10 @@ def flatten_categories(config_dir: Path) -> list[dict[str, Any]]:
     walk(data.get("categories") or [], None)
     if not flat:
         raise SeedConfigError("categories.yaml contains no categories")
+    leaves = {c["slug"] for c in flat if c["is_leaf"]}
+    for c in flat:
+        for target in set(c["refine"]) - leaves:
+            raise SeedConfigError(f"'{c['slug']}': refine names an unknown category '{target}'")
     return flat
 
 
@@ -136,6 +148,8 @@ def run_seed(session: Session, config_dir: Path) -> SeedSummary:
     categories = flatten_categories(config_dir)
     defaults = load_defaults(config_dir, categories)
 
+    # a store whose terms forbid collecting keeps its file (the reason is in it) but no database row
+    stores = [s for s in stores if (s.get("terms") or {}).get("automated_collection") != "forbidden"]
     for s in stores:
         stmt = insert(Store).values(slug=s["slug"], name=s["name"], base_url=s["base_url"])
         session.execute(

@@ -1,0 +1,33 @@
+# Sizes a product of each category can really have, in CENTIMETRES: [smallest, largest].
+# A size outside its range is flagged for a person (never corrected, never published) until somebody has
+# checked it on the store's page with `set-dimensions`. Widen a range only when a real product proves it.
+ranges:
+  sofa:              {width: [70, 380],  depth: [60, 240],  height: [55, 120]}
+  sofa_set_l_corner: {width: [180, 400], depth: [130, 320], height: [55, 120]}
+  sofa_cum_bed:      {width: [100, 240], depth: [70, 130],  height: [50, 110]}
+  armchair:          {width: [50, 125],  depth: [50, 115],  height: [60, 125]}
+  coffee_table:      {width: [40, 160],  depth: [40, 120],  height: [25, 60]}
+  tv_unit:           {width: [90, 280],  depth: [25, 65],   height: [25, 200]}
+  side_table:        {width: [25, 80],   depth: [25, 80],   height: [30, 80]}
+  display_cabinet:   {width: [40, 220],  depth: [25, 60],   height: [100, 230]}
+  bed:               {width: [85, 235],  depth: [185, 250], height: [25, 200]}
+  bed_king:          {width: [175, 235], depth: [190, 250], height: [25, 200]}
+  bed_double:        {width: [130, 200], depth: [185, 250], height: [25, 200]}
+  bed_single:        {width: [85, 140],  depth: [185, 235], height: [25, 180]}
+  bed_bunk:          {width: [80, 160],  depth: [185, 250], height: [130, 220]}
+  wardrobe:          {width: [45, 330],  depth: [35, 80],   height: [140, 265]}
+  wardrobe_wooden:   {width: [45, 330],  depth: [35, 80],   height: [140, 265]}
+  dresser:           {width: [40, 190],  depth: [28, 65],   height: [60, 205]}
+  chest:             {width: [40, 170],  depth: [30, 70],   height: [40, 150]}
+  nightstand:        {width: [28, 80],   depth: [25, 60],   height: [30, 80]}
+  dining_table:      {width: [60, 320],  depth: [60, 140],  height: [65, 85]}
+  chair:             {width: [35, 75],   depth: [35, 80],   height: [40, 130]}
+  sideboard:         {width: [70, 250],  depth: [25, 60],   height: [60, 130]}
+  desk:              {width: [60, 220],  depth: [40, 110],  height: [65, 190]}
+  study_chair:       {width: [40, 85],   depth: [40, 85],   height: [75, 145]}
+  bookshelf:         {width: [25, 200],  depth: [18, 60],   height: [60, 245]}
+  shoe_rack:         {width: [30, 140],  depth: [15, 50],   height: [30, 190]}
+  lamp:              {width: [12, 90],   depth: [12, 90],   height: [20, 210]}
+  rug:               {width: [40, 520],  depth: [40, 520],  height: [0.5, 6]}
+  mirror:            {width: [25, 160],  depth: [0.5, 20],  height: [25, 220]}
+  wall_art:          {width: [20, 220],  depth: [0.5, 15],  height: [20, 220]}

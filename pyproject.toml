@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "catalogue-scraper"
-version = "1.2.0"
+version = "2.0.0"
 description = "Naqshkaar catalogue scraper: collects, cleans and stores buyable furniture products."
 requires-python = ">=3.11"
 dependencies = [
@@ -23,7 +23,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "ruff>=0.5"]
+dev = ["pytest>=8.0", "ruff>=0.5", "jsonschema>=4.21"]
 # Only install if a store needs a real browser (JavaScript-rendered pages):
 #   pip install -e ".[browser]" && playwright install chromium
 browser = ["playwright>=1.44"]
