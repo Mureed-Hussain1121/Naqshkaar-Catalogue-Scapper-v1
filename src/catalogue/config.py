@@ -15,12 +15,12 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     # Database
-    database_url: str = "postgresql+psycopg://catalogue:change-me@127.0.0.1:5432/catalogue"
+    database_url: str = "postgresql+psycopg://catalogue:change-me@127.0.0.1:5433/catalogue"
     test_database_url: str | None = None
 
     # Scraper behaviour
-    user_agent: str = "Naqshkaar-Catalogue-Bot/1.0 (contact: your-team-email@example.com)"
-    default_delay_seconds: float = 2.0
+    user_agent: str = "Naqshkaar-Catalogue-Bot/1.0 (student project; obeys robots.txt)"
+    default_delay_seconds: float = 3.0
     max_images_per_product: int = 6
     http_cache_enabled: bool = False
     http_cache_dir: Path = PROJECT_ROOT / ".cache" / "http"
