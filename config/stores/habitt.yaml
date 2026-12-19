@@ -2,8 +2,8 @@
 slug: habitt
 name: Habitt
 base_url: https://habitt.com
-delay_seconds: 20.0                # between requests (robots.txt Crawl-delay wins if larger). Habitt answered 429
-                                   # after four pages at 4 s on 2026-12-19, so go slowly; never below 3.
+delay_seconds: 60.0                # between requests (robots.txt Crawl-delay wins if larger). On 2026-12-19 Habitt answered 429
+                                   # after four pages at 4 s, and again after five at 20 s: go slowly, never below 3.
 # Read by a person before the first request; the scraper refuses to start without it.
 terms:
   checked: 2026-12-19

@@ -115,7 +115,7 @@ Roughly 40 to 60 minutes per 1,000 products at the default 2 second delay.
 
 These are real and should be stated in the project report.
 
-1. **Habitt limits how fast pages are read.** On 2026-12-19 it answered 429 after four pages at 4 s, so the delay is 20 s.
+1. **Habitt limits how fast pages are read.** On 2026-12-19 it answered 429 after four pages at 4 s, and again after five pages at 20 s an hour later, so the delay is 60 s.
 2. **Pictures no variant claims** are kept aside (`attributes.extra.unassigned_images`): the store does not say which colour they show.
 3. **Sets** are published only when the page gives every part's size, which few pages do.
 4. **Dimension reading is heuristic.** It is tested on over a hundred formats but cannot be exhaustive; it flags what it is unsure about, and

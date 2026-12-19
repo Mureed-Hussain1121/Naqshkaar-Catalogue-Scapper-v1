@@ -36,7 +36,7 @@ def test_real_store_config_loads(config):
     assert (config.slug, config.base_url, config.delay_seconds) == (
         "habitt",
         "https://habitt.com",
-        20.0,  # Habitt answered 429 at 4 s
+        60.0,  # Habitt answered 429 at 4 s and at 20 s
     )
     config.require_permission()  # its terms were read and do not forbid it
     assert len(config.collections) >= 10 and all(
