@@ -111,7 +111,9 @@ Afterwards look at `python -m catalogue.cli report quality` and `list-needs-revi
 
 These are real and should be stated in the project report.
 
-1. **Habitt limits how fast pages are read.** On 2026-12-19 it answered 429 after four pages at 4 s, and again after five pages at 20 s an hour later, so the delay is 60 s.
+1. **Habitt limits how fast pages are read.** On 2026-12-19 it answered 429 after four pages at 4 s, again after five pages at 20 s an hour later, and
+   again on the second page at 60 s after another hour. Four product pages were read in all. Going slower does not settle it: ask
+   Habitt for permission or for a product feed (`docs/recon_habitt.md`). Until then expect a run to end early; what it read is saved.
 2. **Pictures no variant claims** are kept aside (`attributes.extra.unassigned_images`): the store does not say which colour they show.
 3. **Sets** are published only when the page gives every part's size, which few pages do.
 4. **Dimension reading is heuristic.** It is tested on over a hundred formats but cannot be exhaustive; it flags what it is unsure about, and

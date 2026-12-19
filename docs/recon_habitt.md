@@ -7,7 +7,8 @@
 > with price (in paisa), stock and featured picture, and every picture with its full size. So one request gives every colour and size, and the
 > `.js` endpoints are not needed. `#site-main`, "About the Product" and the "Key: value" lines are confirmed. Sizes may also sit in the
 > variant's own name ("3-Seater (W:70 x D:27 x H:38.5 Inches)"). Habitt's own terms add: pictures "may include props or accessories for
-> display purposes only". It answered 429 after four pages at 4 s. Trimmed real pages: `tests/fixtures/habitt/real_*.html`.
+> display purposes only". It answered 429 after four pages at 4 s, after five at 20 s, and on the second page at 60 s (three runs on
+> 2026-12-19, each ended by the scraper itself). The next step is a letter to Habitt, not a smaller delay. Trimmed real pages: `tests/fixtures/habitt/real_*.html`.
 
 Date: 2026-11-25. Method: public web search plus fetching two live pages (a category page and a product
 page) with the assistant's web tools. These tools return a text rendering of a page, not the raw HTML,
