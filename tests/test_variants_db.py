@@ -215,6 +215,12 @@ def test_the_category_migration_converts_old_rows_and_back(test_url):
         )
         command.downgrade(cfg, "0004")
         assert row()[0] == "coffee-tables" and row()[1][0] == "category_conflict:office-chairs"
+        with engine.begin() as conn:  # somebody ran the new `seed` before this migration
+            conn.execute(text("INSERT INTO categories (name, slug, placement_type) "
+                              "VALUES ('Coffee Tables', 'coffee_table', 'floor')"))  # fmt: skip
         command.upgrade(cfg, "head")  # and forward again
+        assert row()[0] == "coffee_table"
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT count(*) FROM categories")).scalar() == 2
     finally:
         engine.dispose()

@@ -49,8 +49,26 @@ ROOMS = {"decor": "decor-items"}
 def _rename(names: dict[str, str]) -> None:
     conn = op.get_bind()
     for old, new in names.items():
+        pair = {"old": old, "new": new}
+        find = sa.text("SELECT id FROM categories WHERE slug = :slug")
+        before = conn.execute(find, {"slug": old}).scalar()
+        already = conn.execute(find, {"slug": new}).scalar()
+        if before is not None and already is not None:
+            # `seed` ran before this migration and added the new name: fold it into the old row,
+            # which the products point to
+            ids = {"keep": before, "drop": already}
+            for table, column in (
+                ("products", "category_id"),
+                ("store_category_map", "category_id"),
+                ("categories", "parent_id"),
+            ):
+                conn.execute(
+                    sa.text(f"UPDATE {table} SET {column} = :keep WHERE {column} = :drop"), ids
+                )
+            conn.execute(sa.text("DELETE FROM category_defaults WHERE category_id = :drop"), ids)
+            conn.execute(sa.text("DELETE FROM categories WHERE id = :drop"), ids)
         conn.execute(
-            sa.text("UPDATE categories SET slug = :new WHERE slug = :old"), {"old": old, "new": new}
+            sa.text("UPDATE categories SET slug = :new WHERE slug = :old"), pair
         )
         conn.execute(
             sa.text(
