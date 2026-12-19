@@ -4,6 +4,8 @@ Features (SKILL.md section 11):
   * identifiable User-Agent
   * minimum delay between requests to the same host (and the site's Crawl-delay if larger)
   * retries with exponential backoff on timeouts, connection errors, 429 and 5xx
+  * a store that refuses us (429 or 403) three times in a run ends the run: we back off and never
+    look for a way around a block
   * robots.txt is fetched once per host and respected (fail-closed if it cannot be read)
   * optional on-disk cache of successful responses, for development (entries expire, so a
     cached page can never quietly stand in for a live one for ever)
@@ -30,6 +32,10 @@ from catalogue.core.logging import event, get_logger
 log = get_logger("fetcher")
 
 RETRY_STATUS = {429, 500, 502, 503, 504}
+REFUSED_STATUS = {403, 429}  # "you may not" and "not so fast"
+REFUSAL_LIMIT = 3  # refusals by one host in one run before the run ends
+REFUSAL_PAUSE = 30.0  # seconds, doubled each time, when the store does not say how long to wait
+LONGEST_WAIT = 120.0  # a store that asks for a longer pause gets one: the run ends
 DEFAULT_ACCEPT = "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8"
 
 
@@ -48,6 +54,10 @@ class RobotsDisallowed(FetchError):
 
 class RobotsUnavailable(FetchError):
     """robots.txt could not be read (network down or server error), so we must not scrape."""
+
+
+class StoreBlocked(FetchError):
+    """The store refused us too often. The whole run must stop: no retry, no way around it."""
 
 
 @dataclass
@@ -102,6 +112,8 @@ class Fetcher:
         self._sleep = sleep
         self._clock = clock
         self._last_request: dict[str, float] = {}
+        self._refusals: dict[str, int] = {}
+        self._hold_until: dict[str, float] = {}
         self._robots: dict[str, _Robots] = {}
         self._client = httpx.Client(
             headers={
@@ -228,9 +240,27 @@ class Fetcher:
         last = self._last_request.get(host)
         if last is not None:
             wait = self._delay_for(origin) - (self._clock() - last)
+            wait = max(wait, self._hold_until.pop(host, 0.0) - self._clock())
             if wait > 0:
                 self._sleep(wait)
         self._last_request[host] = self._clock()
+
+    def _refused(self, url: str, status: int, retry_after: str | None) -> float:
+        """Count a 429/403. Returns how long to stay away, or ends the run (StoreBlocked)."""
+        host = urlsplit(url).netloc
+        count = self._refusals[host] = self._refusals.get(host, 0) + 1
+        try:
+            asked = float(retry_after) if retry_after else None
+        except ValueError:
+            asked = None  # an HTTP date: use our own pause
+        if count >= REFUSAL_LIMIT or (asked is not None and asked > LONGEST_WAIT):
+            why = (
+                f"{host} refused {count} request(s) this run (last: HTTP {status})"
+                if count >= REFUSAL_LIMIT
+                else f"{host} asked us to stay away for {asked:.0f} s (HTTP {status})"
+            )
+            raise StoreBlocked(f"{why}; stopping the run", url, status)
+        return asked if asked is not None else REFUSAL_PAUSE * 2 ** (count - 1)
 
     def _backoff(self, attempt: int, retry_after: str | None) -> float:
         if retry_after:
@@ -246,6 +276,7 @@ class Fetcher:
         for attempt in range(self.max_retries + 1):
             self._wait_turn(url)
             retry_after = None
+            refusal_pause = None
             try:
                 response = self._client.get(url)
             except (httpx.TimeoutException, httpx.TransportError) as exc:
@@ -253,7 +284,13 @@ class Fetcher:
                 last_status = None
             else:
                 last_status = response.status_code
+                if response.status_code in REFUSED_STATUS and raise_for_status:
+                    refusal_pause = self._refused(
+                        url, response.status_code, response.headers.get("retry-after")
+                    )
                 if response.status_code not in RETRY_STATUS:
+                    if refusal_pause is not None:  # 403: this page is closed; the next one waits
+                        self._hold_until[urlsplit(url).netloc] = self._clock() + refusal_pause
                     if raise_for_status and response.status_code >= 400:
                         raise FetchError(
                             f"HTTP {response.status_code} for {url}", url, response.status_code
@@ -269,7 +306,11 @@ class Fetcher:
                 retry_after = response.headers.get("retry-after")
 
             if attempt < self.max_retries:
-                pause = self._backoff(attempt, retry_after)
+                pause = (
+                    refusal_pause
+                    if refusal_pause is not None
+                    else self._backoff(attempt, retry_after)
+                )
                 event(
                     log,
                     "retrying",
@@ -301,7 +342,9 @@ class Fetcher:
         try:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
             if self.cache_max_age_seconds is not None and meta.get("fetched_at"):
-                age = (datetime.now(UTC) - datetime.fromisoformat(meta["fetched_at"])).total_seconds()
+                age = (
+                    datetime.now(UTC) - datetime.fromisoformat(meta["fetched_at"])
+                ).total_seconds()
                 if age > self.cache_max_age_seconds:
                     return None  # too old to stand in for the live page
             return FetchResult(

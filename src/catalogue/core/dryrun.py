@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from catalogue.adapters.base import BaseAdapter
 from catalogue.cleaning import CleaningContext, RecordRejected, clean
-from catalogue.core.fetcher import Fetcher, FetchError
+from catalogue.core.fetcher import Fetcher, FetchError, StoreBlocked
 from catalogue.core.logging import event, get_logger
 from catalogue.schema import CleanProduct, RawProduct
 
@@ -51,16 +51,30 @@ def dry_run(
             return
         item = DryRunItem(url=url)
         try:
-            item.raw = adapter.extract(url, fetcher)
-            item.product = clean(item.raw, ctx)
-        except RecordRejected as exc:
-            item.rejected = exc.reasons
+            extract_all = getattr(adapter, "extract_all", None)
+            raws = extract_all(url, fetcher) if extract_all else [adapter.extract(url, fetcher)]
+            for raw in raws[:-1]:  # the last one is yielded below, with any other problem
+                yield _cleaned(DryRunItem(url=raw.source_url, raw=raw), ctx)
+            item = _cleaned(DryRunItem(url=raws[-1].source_url, raw=raws[-1]), ctx)
+        except StoreBlocked as exc:
+            item.error = str(exc)
+            yield item
+            return
         except FetchError as exc:
             item.error = str(exc)
         except Exception as exc:  # noqa: BLE001 - one broken page must not stop the run
             item.error = f"{exc.__class__.__name__}: {exc}"
             event(log, "unexpected error", url=url, problem=item.error)
         yield item
+
+
+def _cleaned(item: DryRunItem, ctx: CleaningContext) -> DryRunItem:
+    assert item.raw is not None
+    try:
+        item.product = clean(item.raw, ctx)
+    except RecordRejected as exc:
+        item.rejected = exc.reasons
+    return item
 
 
 def summarize(items: list[DryRunItem]) -> dict[str, object]:

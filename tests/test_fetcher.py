@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 
-from catalogue.core.fetcher import Fetcher, FetchError, RobotsDisallowed
+from catalogue.core.fetcher import Fetcher, FetchError, RobotsDisallowed, StoreBlocked
 
 UA = "Naqshkaar-Catalogue-Bot/1.0 (contact: team@example.com)"
 
@@ -310,3 +310,37 @@ def test_a_cache_entry_with_an_unreadable_date_is_a_miss_not_a_crash(tmp_path):
         data["fetched_at"] = broken
         meta.write_text(json.dumps(data), encoding="utf-8")
         assert fetcher.get("https://shop.test/p").from_cache is False
+
+
+# ---------- a store that refuses us ----------
+
+
+def test_three_refusals_end_the_run_and_nothing_more_is_requested():
+    asked = []
+
+    def handler(request):
+        asked.append(request.url.path)
+        return httpx.Response(429)
+
+    fetcher, clock = make(handler)
+    with pytest.raises(StoreBlocked, match="refused 3 request"):
+        fetcher.get("https://shop.test/a")
+    assert len(asked) == 3  # not the usual four attempts
+    assert [s for s in clock.sleeps if s >= 30] == [30.0, 60.0]
+
+
+def test_403_is_not_retried_but_counts_and_makes_the_next_request_wait():
+    fetcher, clock = make(lambda request: httpx.Response(403))
+    for _ in range(2):
+        with pytest.raises(FetchError) as caught:
+            fetcher.get("https://shop.test/a")
+        assert not isinstance(caught.value, StoreBlocked)
+    assert max(clock.sleeps) >= 29
+    with pytest.raises(StoreBlocked):
+        fetcher.get("https://shop.test/b")
+
+
+def test_a_store_that_asks_for_a_long_pause_gets_one():
+    fetcher, _ = make(lambda request: httpx.Response(429, headers={"retry-after": "3600"}))
+    with pytest.raises(StoreBlocked, match="stay away for 3600 s"):
+        fetcher.get("https://shop.test/a")
