@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from catalogue.adapters.base import BaseAdapter, StoreConfig
+from catalogue.adapters.base import BaseAdapter, StoreConfig, StoreNotAllowed
 from catalogue.adapters.habitt import HabittAdapter
 
 ADAPTERS: dict[str, type] = {
@@ -14,6 +15,17 @@ ADAPTERS: dict[str, type] = {
 
 def available_stores() -> list[str]:
     return sorted(ADAPTERS)
+
+
+def store_of_url(url: str, config_dir: Path) -> StoreConfig:
+    """The store a page belongs to, when a person read its terms and they allow reading it."""
+    host = (urlsplit(url).hostname or "").removeprefix("www.")
+    for path in sorted((config_dir / "stores").glob("*.yaml")):
+        config = StoreConfig.load(config_dir, path.stem)
+        if host and (urlsplit(config.base_url).hostname or "").removeprefix("www.") == host:
+            config.require_permission()
+            return config
+    raise StoreNotAllowed(f"{host or url}: no store in config/stores has this address")
 
 
 def get_adapter(slug: str, config_dir: Path, *, category: str | None = None) -> BaseAdapter:

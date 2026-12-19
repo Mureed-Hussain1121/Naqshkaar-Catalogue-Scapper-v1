@@ -12,7 +12,10 @@ becomes its first variant's row and keeps its id, model and hand-set size. Sets 
 **Size sanity:** a size that contradicts the name or the category is flagged and never published; it is never corrected silently.
 
 **Politeness:** a store is refused unless its terms were read and recorded; Interwood's forbid scraping, so it is not collected. Three 429/403
-answers end a run. Habitt's delay is 20 s.
+answers end a run, and so does an unreadable robots.txt. Habitt's delay is 60 s. `save-fixture` follows the same rules.
+
+**Nothing is switched off by accident:** a page that failed, or whose colours could not be read, leaves its products as they are. The weekly
+run does switch off a colour or size the page no longer has. A database without the new categories is refused until `seed` ran.
 
 **Shared Shopify adapter** (`adapters/shopify.py`); Habitt keeps only its own page layout. `scripts/start.ps1` sets everything up on Windows.
 The database listens on port 5433, so it does not clash with the app's.

@@ -18,7 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from catalogue.adapters.base import BaseAdapter
 from catalogue.cleaning import CleaningContext, RecordRejected, clean
-from catalogue.core.fetcher import Fetcher, FetchError, StoreBlocked
+from catalogue.core.fetcher import Fetcher, FetchError, RobotsUnavailable, StoreBlocked
 from catalogue.core.logging import event, get_logger
 from catalogue.db import repository as repo
 from catalogue.db.models import RawProduct as RawProductRow
@@ -28,6 +28,7 @@ from catalogue.schema import RawProduct
 
 log = get_logger("runner")
 
+GONE = (404, 410)  # the store took the page down
 FAILURE_RATE_LIMIT = 0.30  # more than 30% rejected/failed products: something is wrong
 DROP_RATIO_LIMIT = 0.50  # a complete run found under 50% of the known active products: suspicious
 
@@ -118,11 +119,12 @@ def run_scrape(
     emit = progress or (lambda outcome: None)
     stats = RunStats()
     seen_urls: set[str] = set()
+    unread_pages: set[str] = set()
 
     with session_scope(engine) as session:
         store_id = repo.get_store(session, adapter.store_slug).id
         active_before = repo.active_count(session, store_id)
-        categories = repo.category_ids(session)
+        categories = repo.category_ids(session, needed=ctx.categories)
         run_id = repo.start_run(
             session, store_id
         )  # committed now: the run is visible while running
@@ -144,13 +146,12 @@ def run_scrape(
                 discovery_error = f"{exc.__class__.__name__}: {exc}"
                 break
             stats.urls_found += 1
-            seen_urls.add(url)
             try:
                 outcomes = _process(
                     url, engine, adapter, fetcher, ctx, store_id, categories, max_images, stats,
-                    seen_urls,
+                    seen_urls, unread_pages,
                 )  # fmt: skip
-            except StoreBlocked as exc:  # the store said no: ask for nothing more
+            except (StoreBlocked, RobotsUnavailable) as exc:  # ask for nothing more
                 discovery_error = str(exc)
                 break
             for outcome in outcomes:
@@ -170,7 +171,9 @@ def run_scrape(
         deactivated = 0
         if whole_store and status == "success":
             with session_scope(engine) as session:
-                deactivated = repo.mark_inactive(session, store_id, seen_urls)
+                deactivated = repo.mark_inactive(
+                    session, store_id, seen_urls, unread_pages=unread_pages
+                )
             if deactivated:
                 notes.append(f"{deactivated} product(s) no longer listed were marked inactive")
         elif complete and discovery_warnings:
@@ -227,23 +230,49 @@ def _process(
     max_images: int,
     stats: RunStats,
     seen_urls: set[str],
+    unread_pages: set[str],
 ) -> list[Outcome]:
     """Fetch one product page, then clean and save each colour and size on it. Problems become an
-    'error' outcome; only StoreBlocked travels on, because it ends the run."""
+    'error' outcome; only a refusing store and an unreadable robots.txt travel on: they end the run.
+
+    An adapter with `follows_pages` (--known, --pages) was sent to this page for the products we have
+    from it. Those the page no longer has, or all of them when it is gone, are switched off."""
+    follows = getattr(adapter, "follows_pages", False)
     try:
         extract_all = getattr(adapter, "extract_all", None)
         raws = extract_all(url, fetcher) if extract_all else [adapter.extract(url, fetcher)]
-    except StoreBlocked:
+        if _choices_unreadable(raws, engine, store_id):
+            raise ValueError("the page's colours and sizes could not be read")
+    except (StoreBlocked, RobotsUnavailable):
         raise
     except Exception as exc:  # noqa: BLE001 - FetchError or a parsing surprise: count it, go on
         stats.errors += 1
         stats.products += 1
+        unread_pages.add(url)
+        if follows and isinstance(exc, FetchError) and exc.status_code in GONE:
+            with session_scope(engine) as session:
+                adapter.gone += repo.switch_off_page(session, store_id, url)
         detail = str(exc) if isinstance(exc, FetchError) else f"{exc.__class__.__name__}: {exc}"
         return [Outcome("error", url, detail=detail)]
     stats.products += len(raws)
-    return [
+    outcomes = [
         _save(raw, engine, ctx, store_id, categories, max_images, stats, seen_urls) for raw in raws
     ]
+    if follows:
+        with session_scope(engine) as session:
+            adapter.gone += repo.switch_off_page(
+                session, store_id, url, keep={raw.source_url for raw in raws}
+            )
+    return outcomes
+
+
+def _choices_unreadable(raws: list[RawProduct], engine: Engine, store_id: int) -> bool:
+    """We hold colours and sizes of this page, and today it reads as one product without any: the
+    theme changed. Saving it would add a second copy and drop the real ones."""
+    if len(raws) != 1 or raws[0].line_id or not raws[0].source_product_id:
+        return False
+    with session_scope(engine) as session:
+        return repo.has_choices(session, store_id, raws[0].source_product_id)
 
 
 def _save(
@@ -257,9 +286,11 @@ def _save(
     seen_urls: set[str],
 ) -> Outcome:
     url = raw.source_url
-    seen_urls.add(url)
     try:
         with session_scope(engine) as session:
+            repo.keep_choice_row(session, store_id, raw)
+            url = raw.source_url
+            seen_urls.add(url)
             if raw.extra.get("first_variant"):
                 repo.adopt_single_row(
                     session, store_id, raw.extra.get("handle"), raw.source_product_id
@@ -275,6 +306,7 @@ def _save(
                 return Outcome("rejected", url, raw.title, ", ".join(exc.reasons))
             saved = repo.save_product(session, store_id, product, categories, max_images)
     except SQLAlchemyError as exc:
+        seen_urls.add(url)
         stats.errors += 1
         return Outcome("error", url, raw.title, f"database error: {str(exc).splitlines()[0]}")
     except Exception as exc:  # noqa: BLE001 - a surprise in cleaning or saving costs one product,
@@ -321,7 +353,8 @@ def reclean_store(
     stats = RecleanStats()
     with session_scope(engine) as session:
         store_id = repo.get_store(session, store_slug).id
-        categories = repo.category_ids(session)
+        categories = repo.category_ids(session, needed=ctx.categories)
+        replaced = repo.split_handles(session, store_id)
         stmt = select(RawProductRow).where(RawProductRow.store_id == store_id)
         if source_product_ids is not None:
             stmt = stmt.where(RawProductRow.source_product_id.in_(source_product_ids))
@@ -332,7 +365,10 @@ def reclean_store(
                 RawProductRow.id.desc(),
             )
         ).all()
-        records = [(row.source_url, row.payload) for row in latest]
+        # the record from before colours and sizes were split would come back as one more product
+        records = [
+            (row.source_url, row.payload) for row in latest if row.source_product_id not in replaced
+        ]
 
     for url, payload in records:
         stats.processed += 1

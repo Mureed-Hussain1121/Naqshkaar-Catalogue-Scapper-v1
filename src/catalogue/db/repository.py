@@ -17,12 +17,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.orm import Session
 
 from catalogue.cleaning.validate import CATEGORY_CONFLICT, UNMAPPED_CATEGORY
@@ -70,8 +71,21 @@ def get_store(session: Session, slug: str) -> Store:
     return store
 
 
-def category_ids(session: Session) -> dict[str, int]:
-    return {slug: cid for slug, cid in session.execute(select(Category.slug, Category.id)).all()}
+class SeedOutdated(StoreNotFound):
+    """The configuration has categories the database does not."""
+
+
+def category_ids(session: Session, *, needed: Iterable[str] = ()) -> dict[str, int]:
+    """Category slug -> id. Every `needed` slug must be there: saving a product under a missing one
+    would silently empty its category."""
+    ids = {slug: cid for slug, cid in session.execute(select(Category.slug, Category.id)).all()}
+    missing = sorted(set(needed) - set(ids))
+    if missing:
+        raise SeedOutdated(
+            f"The database does not have these categories yet: {', '.join(missing)}. "
+            "Run: python -m catalogue.cli seed"
+        )
+    return ids
 
 
 def active_count(session: Session, store_id: int) -> int:
@@ -206,6 +220,58 @@ def adopt_single_row(
             .where(Product.store_id == store_id, Product.source_product_id == handle)
             .values(source_product_id=source_product_id, updated_at=Product.updated_at)
         )
+
+
+def _rows_of_page(store_id: int, page: str) -> ColumnElement[bool]:
+    return (Product.store_id == store_id) & (func.split_part(Product.source_url, "?", 1) == page)
+
+
+def has_choices(session: Session, store_id: int, handle: str) -> bool:
+    """Do we sell this product as separate colours or sizes (`<handle>~<variant id>`)?"""
+    found = select(Product.id).where(
+        Product.store_id == store_id,
+        Product.is_active.is_(True),
+        Product.source_product_id.startswith(f"{handle}~", autoescape=True),
+    )
+    return session.scalar(found.limit(1)) is not None
+
+
+def keep_choice_row(session: Session, store_id: int, raw: RawProduct) -> None:
+    """When only one colour or size is left the page reads as a plain product again. It is still the
+    row we have, with its 3D model and hand-set size, so the record keeps that row's id and link."""
+    variant_id, handle = raw.extra.get("only_variant"), raw.source_product_id
+    if not variant_id or not handle:
+        return
+    known = select(Product.id).where(
+        Product.store_id == store_id, Product.source_product_id == f"{handle}~{variant_id}"
+    )
+    if session.scalar(known) is not None:
+        raw.source_product_id = f"{handle}~{variant_id}"
+        raw.source_url = f"{raw.source_url}?variant={variant_id}"
+
+
+def split_handles(session: Session, store_id: int) -> set[str]:
+    """Handles that were one row once and are now one row per colour and size."""
+    ids = set(
+        session.scalars(select(Product.source_product_id).where(Product.store_id == store_id))
+    )
+    return {i.split("~", 1)[0] for i in ids if "~" in i} - ids
+
+
+def switch_off_page(
+    session: Session, store_id: int, page: str, *, keep: Collection[str] = ()
+) -> int:
+    """Products of one product page that the store no longer sells, but those in `keep`."""
+    result = session.execute(
+        update(Product)
+        .where(
+            _rows_of_page(store_id, page),
+            Product.is_active.is_(True),
+            Product.source_url.notin_(keep),
+        )
+        .values(is_active=False)
+    )
+    return result.rowcount or 0
 
 
 def upsert_product(
@@ -427,9 +493,12 @@ def save_product(
 # ---------------------------------------------------------------- discontinued products
 
 
-def mark_inactive(session: Session, store_id: int, seen_urls: set[str]) -> int:
+def mark_inactive(
+    session: Session, store_id: int, seen_urls: set[str], *, unread_pages: Collection[str] = ()
+) -> int:
     """Products of this store whose URL was not seen in a complete, healthy run become inactive.
-    Nothing is ever deleted. An empty `seen_urls` deactivates nothing (safety)."""
+    Nothing is ever deleted. An empty `seen_urls` deactivates nothing (safety), and so does a page
+    that could not be read: it says nothing about its colours and sizes."""
     if not seen_urls:
         return 0
     result = session.execute(
@@ -438,6 +507,7 @@ def mark_inactive(session: Session, store_id: int, seen_urls: set[str]) -> int:
             Product.store_id == store_id,
             Product.is_active.is_(True),
             Product.source_url.notin_(seen_urls),
+            func.split_part(Product.source_url, "?", 1).notin_(unread_pages),
         )
         .values(is_active=False)
     )

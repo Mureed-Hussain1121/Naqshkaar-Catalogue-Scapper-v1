@@ -235,6 +235,121 @@ def test_a_sofa_bundle_counts_its_pieces(ctx):
     ]
 
 
+SEATS = "66 L x 30 W x 36 H Inches"
+
+
+def test_a_size_never_takes_another_sizes_line_from_the_description(ctx):
+    about = f"A sofa. 3 Seater Dimensions: {SEATS}"
+    spec = {"3 Seater Dimensions": SEATS}
+    p = clean(
+        raw(title="Hestin Sofa", variant_label="2 Seater", spec_table=spec, description=about), ctx
+    )
+    assert p.dimension_source == "category_default" and p.needs_review
+
+
+def test_one_line_for_several_sizes_waits_for_a_person(ctx):
+    spec = {"Dimensions": SEATS}
+    several = raw(title="Hestin Sofa", variant_label="2 Seater", spec_table=spec)
+    several.extra["sizes_differ"] = True
+    p = clean(several, ctx)
+    assert p.needs_review and p.dimension_confidence == "low"
+    assert "dimension_size_not_named" in p.review_reasons
+    colours = raw(title="Hestin 2 Seater Sofa", variant_label="Red", spec_table=spec)
+    assert not clean(colours, ctx).needs_review
+    named = raw(
+        title="Hestin Sofa", variant_label="3 Seater", spec_table={"3 Seater Dimensions": SEATS}
+    )
+    named.extra["sizes_differ"] = True
+    assert not clean(named, ctx).needs_review
+
+
+def test_the_adapter_says_when_the_choices_differ_in_size(adapter):
+    for name, url, differ in (
+        ("real_billy_2_seater.html", BILLY, False),
+        ("real_hestin_sizes.html", HESTIN, True),
+    ):
+        raws = adapter.parse_variants((FIXTURES / name).read_text(encoding="utf-8"), url)
+        assert {bool(r.extra.get("sizes_differ")) for r in raws} == {differ}
+
+
+def test_a_set_in_two_sizes_takes_its_own_bed(ctx):
+    spec = {
+        "King Bed Dimensions": "78 W x 84 D x 43 H Inches",
+        "Queen Bed Dimensions": "66 W x 84 D x 43 H Inches",
+        "Side Table Dimensions": "18 W x 16 D x 20 H Inches",
+    }
+    title = "Shane Bed & 2 Side Tables"
+    widths = [
+        clean(raw(title=title, variant_label=v, category_path=["Beds"], spec_table=spec), ctx)
+        for v in ("King", "Queen")
+    ]
+    assert [p.width_cm for p in widths] == [D("198.1"), D("167.6")]
+
+
+def test_the_parts_of_a_set_must_make_sense_too(ctx):
+    spec = BED_SET | {"King Bed Dimensions": "40 W x 84 D x 43 H Inches"}
+    p = clean(raw(title=SHANE, category_path=["Beds"], spec_table=spec), ctx)
+    assert p.needs_review and p.dimension_confidence == "low"
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Dining Table with 6 Cushioned Chairs",
+        "Dresser with Mirror & Stool",
+        "Nora Table & Five Chairs",
+        "Nora Table with 10 Dining Chairs",
+    ],
+)
+def test_a_part_after_a_mirror_or_an_adjective_still_makes_a_set(title):
+    assert sets.is_set(title)
+
+
+def test_a_sofa_set_with_a_table_needs_the_tables_size_too(ctx):
+    spec = {
+        "1 Seater Dimensions": "34 L x 30 W x 36 H Inches",
+        "2 Seater Dimensions": "48 L x 30 W x 36 H Inches",
+        "3 Seater Dimensions": SEATS,
+    }
+    title = "Harry 3+2+1 Seater Sofa Set & Coffee Table"
+    p = clean(raw(title=title, spec_table=spec), ctx)
+    assert p.components is None and sets.R_PARTS_MISSING in p.review_reasons
+    spec["Coffee Table Dimensions"] = "40 L x 24 W x 16 H Inches"
+    p = clean(raw(title=title, spec_table=spec), ctx)
+    assert p.components is not None and [c["category"] for c in p.components] == [
+        "sofa", "sofa", "sofa", "coffee_table",
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize("line", ["Bed Side Table Dimensions", "Side Table Dimensions"])
+def test_bed_side_tables_do_not_take_the_beds_line(ctx, line):
+    spec = {"King Bed Dimensions": BED_SET["King Bed Dimensions"]}
+    spec[line] = BED_SET["Side Table Dimensions"]
+    title = "Shane King Bed & 2 Bed Side Tables"
+    p = clean(raw(title=title, category_path=["Beds"], spec_table=spec), ctx)
+    assert p.components is not None and p.components[1]["width"] == "45.7"
+    assert p.width_cm == D("198.1") and not p.needs_review
+
+
+def test_a_colour_without_any_picture_of_its_own_is_kept_and_flagged(adapter, ctx):
+    html = (FIXTURES / "real_billy_2_seater.html").read_text(encoding="utf-8")
+    data = adapter.product_json(html)
+    data["media"] = [m for m in data["media"] if "c_76476f6f" not in str(m.get("src"))]
+    for v in data["variants"][1:2]:
+        v["featured_image"] = None
+    claimed = {adapter._picture_url((v.get("featured_image") or {}).get("src"), BILLY)
+               for v in data["variants"]}  # fmt: skip
+    data["media"] = [
+        m for m in data["media"] if adapter._picture_url(m.get("src"), BILLY) in claimed
+    ]
+    adapter._category_hints[BILLY] = ["Sofas"]
+    import json
+
+    page_html = f'<main id="site-main"><h1>Billy</h1></main><script type="application/json">{json.dumps(data)}</script>'
+    red = clean(adapter.parse_variants(page_html, BILLY)[1], ctx)
+    assert red.image_urls and "variant_picture_unknown" in red.review_reasons
+
+
 @pytest.mark.parametrize(
     "title", ["Dressing Table with Mirror", "Max Wardrobe with 3 Doors", "Sunset Sofa"]
 )

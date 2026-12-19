@@ -248,6 +248,7 @@ REVIEW_REASONS: dict[str, str] = {
     "dimension_name_mismatch": "The size contradicts the name (detail: `seats`, `doors`, `corner` or a bed size such as `king`).",
     "dimension_axes_swapped": "The size would make sense with two axes exchanged (detail: which). Never exchanged automatically.",
     "dimension_looks_like_inches": "The size only makes sense when read as inches.",
+    "dimension_size_not_named": "Several sizes are sold and no size line says it is this one's: the size may be another's.",
     "dimension_one_module": "One seat's size on a sofa for several people: probably one module of a modular sofa.",
     "missing_description": "The page has no description.",
     "multiple_prices_in_field": "The price field held several amounts (a range, or sale plus original); the lowest was used.",

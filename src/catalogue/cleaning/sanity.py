@@ -19,6 +19,7 @@ R_IMPLAUSIBLE = "dimension_implausible"  # :axes outside the category's range
 R_NAME = "dimension_name_mismatch"  # :seats | king | queen ... | doors
 R_SWAPPED = "dimension_axes_swapped"  # :axis/axis would fit if exchanged
 R_INCHES = "dimension_looks_like_inches"  # fits only when read as inches
+R_NOT_NAMED = "dimension_size_not_named"  # several sizes sold, one size line that names none
 R_ONE_MODULE = "dimension_one_module"  # one seat's size on a whole sofa
 
 Size = dict[str, Decimal]

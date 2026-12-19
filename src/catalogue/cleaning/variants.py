@@ -16,6 +16,8 @@ _SEATS = re.compile(
     r"(?<![\d.])(\d{1,2}|single|one|two|three|four|five|six|seven)\s*-?\s*seat(?:er|s)?\b", re.I
 )
 _BED = re.compile(r"\b(king|queen|double|single|twin|bunk)\b", re.I)
+_SIZE_WORD = re.compile(r"\b(small|medium|large|x{1,2}l|[1-9]\d?\s*doors?)\b", re.I)
+_MEASURED = re.compile(r"\d+(?:\.\d+)?(?:\s*[x×]\s*\d+(?:\.\d+)?)+", re.I)
 _COLOUR_OPTION = re.compile(r"colou?r|finish|shade", re.I)
 _PARENS = re.compile(r"\s*\(([^()]*)\)")
 
@@ -29,6 +31,15 @@ def bed_size(text: str | None) -> str | None:
     """'king', 'queen', 'double', 'single' or 'bunk' when the text names exactly one; else None."""
     found = {m.casefold().replace("twin", "single") for m in _BED.findall(text or "")}
     return found.pop() if len(found) == 1 else None
+
+
+def size_words(text: str | None) -> frozenset[str]:
+    """Everything in a text that names a size: '3 Seater / Red' -> {'3 seats'}, 'Large' -> {'large'}."""
+    named = {f"{n} seats" for n in seats(text)} | {m.casefold() for m in _BED.findall(text or "")}
+    named |= {m.casefold() for m in _SIZE_WORD.findall(text or "")}
+    return frozenset(
+        named | {re.sub(r"\s+", "", m.casefold()) for m in _MEASURED.findall(text or "")}
+    )
 
 
 def colour(options: dict[str, str]) -> str | None:
@@ -63,6 +74,15 @@ def name(title: str | None, label: str | None) -> str | None:
         ).strip()
     extra = short_label(label, base)
     return f"{base} ({extra})" if extra else base
+
+
+def size_not_named(sizes: dict[str, str], label: str | None) -> bool:
+    """Choices that differ in size, and no size line says it is this one's: it may be another's."""
+    if set(parse_dimensions(label or "").axes) == set(AXES):
+        return False
+    mine = size_words(label)
+    lines = [f"{k} {v}" for k, v in sizes.items() if _DIMENSION_KEY.search(k)]
+    return not any(mine & size_words(line) for line in lines)
 
 
 def own_sizes(spec: dict[str, str], title: str | None, label: str | None) -> dict[str, str]:

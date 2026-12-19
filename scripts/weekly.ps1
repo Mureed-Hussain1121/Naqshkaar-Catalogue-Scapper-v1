@@ -12,6 +12,7 @@ if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL did not start. Is Docker Desktop ru
 & $python -m catalogue.cli scrape habitt --known
 $scrape = $LASTEXITCODE
 & $python -m catalogue.cli targets --ids $Ids
+if ($LASTEXITCODE -ne 0) { throw 'The list of products could not be written: see the lines above. Do not use an older list.' }
 if ($scrape -ne 0) { Write-Host 'The scrape did not finish: see the lines above. What was read is saved.' -ForegroundColor Yellow }
 Write-Host "Next, in the dashboard: scripts\run.ps1 -Select $((Resolve-Path $Ids).Path)"
 exit $scrape

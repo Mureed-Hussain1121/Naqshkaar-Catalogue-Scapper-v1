@@ -142,6 +142,33 @@ def test_save_fixture_reports_download_problems(fake_site, monkeypatch, tmp_path
     assert result.exit_code == 1 and "Could not download" in result.output
 
 
+def test_save_fixture_asks_nothing_of_a_store_whose_terms_forbid_it(
+    fake_site, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(cli, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(cli, "build_fetcher", lambda *a, **k: pytest.fail("a request was made"))
+    for page, why in (
+        ("https://interwood.pk/products/x", "forbid"),
+        ("https://www.interwood.pk/products/x", "forbid"),
+        ("https://elsewhere.com/products/x", "no store"),
+    ):
+        result = runner.invoke(app, ["save-fixture", page, "x"])
+        assert result.exit_code == 2 and why in result.output
+
+
+def test_a_dry_run_keeps_to_the_request_limit_too(fake_site, monkeypatch):
+    seen = {}
+    build = cli.build_fetcher
+
+    def spy(*args, **kwargs):
+        seen.update(kwargs)
+        return build(*args, **kwargs)
+
+    monkeypatch.setattr(cli, "build_fetcher", spy)
+    runner.invoke(app, ["scrape", "habitt", "--dry-run", "--no-cache", "--max-requests", "5"])
+    assert seen["max_requests"] == 5
+
+
 def test_dry_run_with_no_network_reports_one_clear_error_quickly(setup):
     adapter, ctx = setup
     calls = []

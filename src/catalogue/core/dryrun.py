@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from catalogue.adapters.base import BaseAdapter
 from catalogue.cleaning import CleaningContext, RecordRejected, clean
-from catalogue.core.fetcher import Fetcher, FetchError, StoreBlocked
+from catalogue.core.fetcher import Fetcher, FetchError, RobotsUnavailable, StoreBlocked
 from catalogue.core.logging import event, get_logger
 from catalogue.schema import CleanProduct, RawProduct
 
@@ -56,7 +56,7 @@ def dry_run(
             for raw in raws[:-1]:  # the last one is yielded below, with any other problem
                 yield _cleaned(DryRunItem(url=raw.source_url, raw=raw), ctx)
             item = _cleaned(DryRunItem(url=raws[-1].source_url, raw=raws[-1]), ctx)
-        except StoreBlocked as exc:
+        except (StoreBlocked, RobotsUnavailable) as exc:
             item.error = str(exc)
             yield item
             return

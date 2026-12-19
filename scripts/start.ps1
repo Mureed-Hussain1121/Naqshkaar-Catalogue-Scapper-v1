@@ -22,14 +22,21 @@ if (-not (Test-Path .env)) {
     [IO.File]::WriteAllText((Join-Path $root '.env'), $text)
     Write-Host '-- created .env with a new local database password (not shown)'
 }
+# packages: again whenever pyproject.toml changed or the last install did not finish
+$stamp = '.venv\installed.txt'
+$wanted = (Get-FileHash pyproject.toml).Hash
+$uv = Get-Command uv -ErrorAction SilentlyContinue
 if (-not (Test-Path .venv\Scripts\python.exe)) {
-    if (Get-Command uv -ErrorAction SilentlyContinue) {
-        Invoke-Step 'create .venv' { uv venv --python 3.12 .venv }
+    if ($uv) { Invoke-Step 'create .venv' { uv venv --python 3.12 .venv } }
+    else { Invoke-Step 'create .venv' { py -3 -m venv .venv } }
+}
+if (-not (Test-Path $stamp) -or (Get-Content $stamp -TotalCount 1) -ne $wanted) {
+    if ($uv) {
         Invoke-Step 'install packages' { uv pip install --python .venv\Scripts\python.exe -q -e '.[dev]' }
     } else {
-        Invoke-Step 'create .venv' { py -3 -m venv .venv }
         Invoke-Step 'install packages' { .venv\Scripts\python.exe -m pip install -q -e '.[dev]' }
     }
+    Set-Content $stamp $wanted
 }
 Invoke-Step 'start PostgreSQL (Docker Desktop must be running)' { docker compose up -d --wait }
 Invoke-Step 'apply migrations' { .venv\Scripts\python.exe -m alembic upgrade head }

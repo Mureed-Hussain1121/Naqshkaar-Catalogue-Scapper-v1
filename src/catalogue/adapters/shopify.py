@@ -23,6 +23,7 @@ from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
 from catalogue.adapters.base import StoreConfig
 from catalogue.cleaning.text import clean_text, clean_title
+from catalogue.cleaning.variants import size_words
 from catalogue.core.extractors import StructuredProduct, extract_structured_product
 from catalogue.core.fetcher import (
     Fetcher,
@@ -207,11 +208,14 @@ class ShopifyAdapter:
         if len(variants) < 2:
             if variants and str(variants[0].get("title") or "").casefold() != _NO_VARIANT:
                 self._name_variant(base, product, variants[0])
+            if variants:
+                base.extra["only_variant"] = str(variants[0]["id"])
             return [base]
 
         claimed = {u for v in variants for u in self._own_pictures(v, pictures, url)}
         shared = [p["url"] for p in pictures if p["url"] not in claimed]
         handle = base.source_product_id
+        sizes = {size_words(str(v.get("title") or "")) for v in variants}
         records = []
         for n, variant in enumerate(variants):
             raw = base.model_copy(deep=True)
@@ -226,7 +230,8 @@ class ShopifyAdapter:
             # Its own pictures first, then those no variant claims. Another variant's pictures are
             # left out: a red sofa never gets the cream sofa's photo.
             own = self._own_pictures(variant, pictures, url)
-            raw.image_urls = own or shared
+            # none of its own and none unclaimed: the page's, and a person looks
+            raw.image_urls = own or shared or base.image_urls
             raw.picture_unsure = not own
             raw.image_sizes = {u: s for u, s in base.image_sizes.items() if u in raw.image_urls}
             raw.extra = {
@@ -236,6 +241,8 @@ class ShopifyAdapter:
                 "first_variant": n == 0,
                 "unassigned_images": shared if own else [],
             }
+            if len(sizes) > 1:
+                raw.extra["sizes_differ"] = True
             records.append(raw)
         return records
 

@@ -102,6 +102,24 @@ def _spec_value(spec: dict[str, str], names: tuple[str, ...]) -> str | None:
     return None
 
 
+def _doubt_parts(
+    dims: DimensionResult, parts: list[dict[str, Any]], label: str | None, ctx: CleaningContext
+) -> None:
+    """A set is as good as its parts: each one's size must make sense for what it is."""
+    for n, part in enumerate(parts):
+        info = ctx.categories.get(part["category"])
+        doubts = sanity.check(
+            name=part["name"],
+            label=label if n == 0 else None,
+            slug=part["category"],
+            size={axis: Decimal(part[axis]) for axis in ("width", "depth", "height")},
+            ranges=info.ranges if info else None,
+        )
+        if doubts:
+            dims.reasons.extend(d for d in doubts if d not in dims.reasons)
+            dims.confidence = "low"
+
+
 def clean(
     raw: RawProduct, ctx: CleaningContext, *, category_override: str | None = None
 ) -> CleanProduct:
@@ -174,21 +192,32 @@ def clean(
     parts = None
     dims = None
     if sets.is_set(title):
-        parts, biggest = sets.components(title or "", info.slug if info else None, spec)
+        own = variants.own_sizes(spec, None, label) if variants.size_words(label) else spec
+        parts, biggest = sets.components(title or "", info.slug if info else None, own)
         if parts and biggest:
             dims = DimensionResult(
                 biggest["width"], biggest["depth"], biggest["height"], "scraped_spec", "high"
             )
+            _doubt_parts(dims, parts, label, ctx)
         else:
             reasons.append(sets.R_PARTS_MISSING)
     if dims is None:
+        own = variants.own_sizes(spec, base_title, label) if label else spec
         dims = resolve_dimensions(
-            spec_table=variants.own_sizes(spec, base_title, label) if label else spec,
-            description=description,
+            spec_table=own,
+            # another size's line was taken out of the table; the description still has it
+            description=description if spec.items() <= own.items() else None,
             title=title,
             default=info.default_dims if info else None,
             placement_type=info.placement_type if info else None,
         )
+        if (
+            raw.extra.get("sizes_differ")
+            and dims.source != "category_default"
+            and variants.size_not_named(own, label)
+        ):
+            dims.reasons.append(sanity.R_NOT_NAMED)
+            dims.confidence = "low"
     if dims.source != "category_default" and not parts:
         size = {"width": dims.width_cm, "depth": dims.depth_cm, "height": dims.height_cm}
         doubts = sanity.check(

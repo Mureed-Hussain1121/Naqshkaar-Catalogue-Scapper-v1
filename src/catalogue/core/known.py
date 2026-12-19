@@ -9,26 +9,27 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from sqlalchemy import Engine, select, update
+from sqlalchemy import Engine, select
 
 from catalogue.adapters.base import BaseAdapter
-from catalogue.core.fetcher import Fetcher, FetchError
+from catalogue.core.fetcher import Fetcher
 from catalogue.db.models import Product, Store
 from catalogue.db.models import RawProduct as RawProductRow
 from catalogue.db.session import session_scope
 from catalogue.schema import RawProduct
 
-GONE = (404, 410)
-
 
 class KnownProducts:
-    """A store adapter whose discovery is our own database."""
+    """A store adapter whose discovery is our own database. It only reads: `run_scrape` switches off
+    what a page no longer has, so a dry run changes nothing."""
+
+    follows_pages = True
 
     def __init__(self, adapter: BaseAdapter, engine: Engine):
         self._adapter, self._engine = adapter, engine
         self.store_slug, self.config = adapter.store_slug, adapter.config
         self.discovery_warnings: list[str] = []
-        self.gone = 0
+        self.gone = 0  # counted by run_scrape
 
     def pages(self) -> dict[str, list[str]]:
         """Product page -> the category it was filed under when it was first read."""
@@ -59,29 +60,10 @@ class KnownProducts:
         return self.extract_all(url, fetcher)[0]
 
     def extract_all(self, url: str, fetcher: Fetcher) -> list[RawProduct]:
-        try:
-            raws = self._adapter.extract_all(url, fetcher)
-        except FetchError as exc:
-            if exc.status_code in GONE:
-                self._switch_off(url)
-            raise
+        raws = self._adapter.extract_all(url, fetcher)
         for raw in raws:  # no category page was read: keep the category it was found in
             raw.category_path = self._paths.get(url) or raw.category_path
         return raws
-
-    def _switch_off(self, page: str) -> None:
-        with session_scope(self._engine) as session:
-            store_id = session.scalar(select(Store.id).where(Store.slug == self.store_slug))
-            result = session.execute(
-                update(Product)
-                .where(
-                    Product.store_id == store_id,
-                    Product.is_active.is_(True),
-                    (Product.source_url == page) | Product.source_url.startswith(f"{page}?"),
-                )
-                .values(is_active=False)
-            )
-            self.gone += result.rowcount or 0
 
 
 class ListedPages(KnownProducts):

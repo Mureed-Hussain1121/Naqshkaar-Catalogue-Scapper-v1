@@ -17,13 +17,16 @@ from catalogue.cleaning.variants import seats
 
 R_PARTS_MISSING = "set_parts_missing"
 
-_NUMBERS = {"a": 1, "one": 1, "two": 2, "three": 3, "four": 4, "six": 6, "pair of": 2}
+_NUMBERS = {"a": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
+_NUMBERS |= {"six": 6, "seven": 7, "eight": 8, "ten": 10, "pair of": 2}
 _PART = (
-    r"side\s*tables?|bed\s*side\s*tables?|night\s*stands?|dining\s*chairs?|chairs?|stools?|ottomans?|"
+    r"coffee\s*tables?|cent(?:er|re)\s*tables?|side\s*tables?|bed\s*side\s*tables?|night\s*stands?|dining\s*chairs?|chairs?|stools?|ottomans?|"
     r"pouf+e?s?|puffs?|bench(?:es)?|tables?|mirrors?|dressers?"
 )
 _EXTRA = re.compile(
-    rf"(?:&|\+|\band\b|\bwith\b)\s*(?P<n>\d+|a|one|two|three|four|six|pair\s+of)?\s*(?P<part>{_PART})\b",
+    r"(?:&|\+|\band\b|\bwith\b)\s*"
+    r"(?:(?P<n>\d+|a|one|two|three|four|five|six|seven|eight|ten|pair\s+of)\b\s*(?:[a-z-]+\s+){0,2}?)?"
+    rf"(?P<part>{_PART})\b",
     re.I,
 )
 _PLUS = re.compile(r"\b(\d(?:\s*\+\s*\d){1,3})\b")
@@ -40,10 +43,9 @@ class Part:
 
 def is_set(title: str | None) -> bool:
     text = title or ""
-    extra = _EXTRA.search(text)
     # "Dresser with mirror" is one piece of furniture; "& 2 side tables" is not
-    one_piece = extra is not None and extra.group("part").casefold().startswith("mirror")
-    return bool(_SET.search(text) or _PLUS.search(text) or (extra and not one_piece))
+    extra = any(not m.group("part").casefold().startswith("mirror") for m in _EXTRA.finditer(text))
+    return bool(_SET.search(text) or _PLUS.search(text) or extra)
 
 
 def _category(word: str, main: str | None) -> str:
@@ -62,9 +64,10 @@ def _category(word: str, main: str | None) -> str:
 def parts_named(title: str, main: str | None) -> list[Part]:
     """The parts the name lists, the main piece first. Empty when it only says 'set'."""
     plus = _PLUS.search(title)
+    extras = list(_EXTRA.finditer(title))
     if plus:
         counts = [int(n) for n in re.findall(r"\d", plus.group(1))]
-        return [
+        sofas = [
             Part(
                 f"{n} seater sofa" if n > 1 else "Single sofa",
                 "sofa",
@@ -73,14 +76,18 @@ def parts_named(title: str, main: str | None) -> list[Part]:
             )
             for n in sorted(set(counts), reverse=True)
         ]
-    extras = list(_EXTRA.finditer(title))
+        return _with_extras(sofas, extras, main)
     if not extras or main is None:
         return []
     head = title[: extras[0].start()].strip(" -,&+")
     word = {"bed": "bed", "dining_table": "table", "sofa": "sofa"}.get(
         "bed" if main.startswith("bed") else "sofa" if main.startswith("sofa") else main, ""
     )
-    parts = [Part(head, main, 1, re.compile(rf"\b{word}\b(?!\s*side)" if word else r"$^", re.I))]
+    piece = Part(head, main, 1, re.compile(rf"\b{word}\b(?!\s*side)" if word else r"$^", re.I))
+    return _with_extras([piece], extras, main)
+
+
+def _with_extras(parts: list[Part], extras: list[re.Match[str]], main: str | None) -> list[Part]:
     for m in extras:
         count = (m.group("n") or "").casefold()
         count = re.sub(r"\s+", " ", count)
@@ -90,12 +97,11 @@ def parts_named(title: str, main: str | None) -> list[Part]:
         quantity = int(count) if count.isdigit() else _NUMBERS.get(count, 1)
         singular = re.sub(r"(?<=[^s])e?s$", "", m.group("part").strip(), flags=re.I)
         singular = re.sub(r"(?i)tabl$", "table", singular)
-        stem = (
-            re.escape(singular.split()[0])
-            + r"\w*(?:\s*"
-            + re.escape(singular.split()[-1])
-            + r"\w*)?"
-        )
+        # "Dining Chairs" is also the line "Chair Dimensions"; never the dining table's
+        words = re.sub(r"(?i)^bedside", "bed side", singular).split()
+        stem = r"\s*".join(re.escape(w) + r"\w*" for w in words)
+        if words[0].casefold() in ("bed", "dining") and len(words) > 1:
+            stem = r"\s*".join(re.escape(w) + r"\w*" for w in words[1:])
         parts.append(
             Part(
                 singular.capitalize(),

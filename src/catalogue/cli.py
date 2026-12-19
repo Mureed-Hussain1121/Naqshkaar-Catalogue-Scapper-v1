@@ -14,8 +14,8 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from catalogue import datadict, reports, sampling
 from catalogue import targets as target_list
-from catalogue.adapters.base import StoreNotAllowed
-from catalogue.adapters.registry import available_stores, get_adapter
+from catalogue.adapters.base import StoreConfigError, StoreNotAllowed
+from catalogue.adapters.registry import available_stores, get_adapter, store_of_url
 from catalogue.cleaning import CleaningContext, RecordRejected, clean
 from catalogue.config import PROJECT_ROOT, get_settings
 from catalogue.core.dryrun import DryRunItem, dry_run, summarize
@@ -281,6 +281,7 @@ def scrape(
             limit if limit is not None else 5,
             json_out,
             cache if cache is not None else True,
+            max_requests,
         )
     else:
         _scrape_real(
@@ -308,9 +309,12 @@ def _quotas(text: str, categories: set[str]) -> dict[str, int]:
     return out
 
 
-def _scrape_dry_run(adapter, context, limit: int, json_out: bool, cache: bool) -> None:
+def _scrape_dry_run(
+    adapter, context, limit: int, json_out: bool, cache: bool, max_requests: int | None = None
+) -> None:
     items: list[DryRunItem] = []
-    with build_fetcher(delay=adapter.config.delay_seconds, cache=cache) as fetcher:
+    options = {} if max_requests is None else {"max_requests": max_requests}
+    with build_fetcher(delay=adapter.config.delay_seconds, cache=cache, **options) as fetcher:
         for item in dry_run(adapter, fetcher, context, limit=limit):
             items.append(item)
             if not json_out:
@@ -744,7 +748,12 @@ def save_fixture(
     safe = "".join(ch for ch in name if ch.isalnum() or ch in "-_") or "page"
     target = PROJECT_ROOT / "tests" / "fixtures" / store / f"{safe}.html"
     try:
-        with build_fetcher(cache=False) as fetcher:
+        config = store_of_url(url, get_settings().config_dir)
+    except (StoreNotAllowed, StoreConfigError) as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    try:
+        with build_fetcher(delay=config.delay_seconds, cache=False) as fetcher:
             result = fetcher.get(url, refresh=True)
     except FetchError as exc:
         typer.secho(f"Could not download: {exc}", fg=typer.colors.RED, err=True)

@@ -1,5 +1,6 @@
 """Variants, pictures and the category migration against a real PostgreSQL test database."""
 
+import json
 from decimal import Decimal as D
 
 import httpx
@@ -11,8 +12,10 @@ from sqlalchemy.engine import make_url
 from catalogue import targets
 from catalogue.adapters.registry import get_adapter
 from catalogue.cleaning import CleaningContext
+from catalogue.core.dryrun import dry_run
 from catalogue.core.known import KnownProducts, ListedPages, read_page_list
-from catalogue.core.runner import run_scrape
+from catalogue.core.runner import reclean_store, run_scrape
+from catalogue.db.repository import StoreNotFound
 from catalogue.db.session import session_scope
 from catalogue.seed import run_seed
 from conftest import _alembic_config, _ensure_database
@@ -166,6 +169,113 @@ def test_a_page_the_store_removed_switches_its_products_off(scrape, config_dir):
     adapter, result = known(scrape, config_dir)
     assert adapter.gone == 4 and result.stats.errors == 1
     assert len(rows(scrape.db)) == 4 and not any(r["is_active"] for r in rows(scrape.db))
+
+
+def without_red(html):
+    start, end = html.index('{"id": 47193560383706'), html.index('{"id": 47193560416474')
+    return html[:start] + html[end:]
+
+
+def test_the_weekly_run_switches_off_a_colour_the_page_no_longer_has(scrape, config_dir):
+    scrape()
+    scrape.site.product_html = without_red(scrape.site.product_html)
+    adapter, _ = known(scrape, config_dir)
+    assert [r["color"] for r in rows(scrape.db) if not r["is_active"]] == ["Red"]
+    assert adapter.gone == 1
+
+
+def test_a_page_that_fails_once_in_a_full_run_switches_nothing_off(scrape, monkeypatch):
+    scrape()
+    for limit, value in (("FAILURE_RATE_LIMIT", 2), ("DROP_RATIO_LIMIT", 0)):
+        monkeypatch.setattr(f"catalogue.core.runner.{limit}", value)  # as in a store of 200 pages
+    scrape.site.status = 410
+    result = scrape()
+    assert result.status == "success" and result.stats.errors == 1
+    assert all(r["is_active"] for r in rows(scrape.db))
+
+
+def test_a_page_whose_choices_cannot_be_read_changes_nothing(scrape, config_dir):
+    scrape()
+    scrape.site.product_html = scrape.site.product_html.replace('"variants"', '"choices"')
+    _, result = known(scrape, config_dir)
+    assert result.stats.errors == 1 and len(rows(scrape.db)) == 4
+    assert all(r["is_active"] for r in rows(scrape.db))
+
+
+def test_an_unreadable_robots_txt_ends_the_weekly_run(scrape, config_dir):
+    scrape()
+    with scrape.db.begin() as conn:  # a second page, so that going on would show
+        conn.execute(text("UPDATE products SET source_url = 'https://habitt.com/products/b' "
+                          "WHERE id = 1"))  # fmt: skip
+    asked = []
+
+    def refuses(request):
+        asked.append(request.url.path)
+        return httpx.Response(503)
+
+    adapter = KnownProducts(get_adapter("habitt", config_dir), scrape.db)
+    ctx = CleaningContext.from_config(config_dir, "habitt")
+    fetcher = make_fetcher(refuses)
+    result = run_scrape(engine=scrape.db, adapter=adapter, fetcher=fetcher, ctx=ctx, max_images=6)
+    assert result.status == "failed" and result.stats.urls_found == 1
+    assert set(asked) == {"/robots.txt"}
+
+
+def test_a_dry_run_of_the_weekly_visit_changes_nothing(scrape, config_dir):
+    scrape()
+    scrape.site.status = 404
+    adapter = KnownProducts(get_adapter("habitt", config_dir), scrape.db)
+    ctx = CleaningContext.from_config(config_dir, "habitt")
+    assert [i.status for i in dry_run(adapter, make_fetcher(scrape.site), ctx)] == ["error"]
+    assert all(r["is_active"] for r in rows(scrape.db))
+
+
+def test_the_last_colour_left_keeps_its_row_and_its_model(scrape, config_dir):
+    scrape()
+    with scrape.db.begin() as conn:
+        conn.execute(text("UPDATE products SET model_status = 'verified'"))
+    html = scrape.site.product_html
+    data = json.loads(html[html.index('{"product"') :].split("</script>", 1)[0])
+    red = next(v for v in data["product"]["variants"] if v["id"] == 47193560383706)
+    data["product"]["variants"] = [red]
+    start = html.index('{"product"')
+    end = html.index("</script>", start)
+    scrape.site.product_html = html[:start] + json.dumps(data) + html[end:]
+    known(scrape, config_dir)
+    after = rows(scrape.db)
+    assert len(after) == 4
+    (left,) = [r for r in after if r["is_active"]]
+    assert left["color"] == "Red" and left["model_status"] == "verified"
+
+
+def test_reclean_does_not_bring_back_the_row_from_before_the_split(scrape, config_dir):
+    scrape()
+    with scrape.db.begin() as conn:  # the raw record version 1 left behind
+        conn.execute(
+            text(
+                "INSERT INTO raw_products (store_id, source_product_id, source_url, payload, "
+                "content_hash) SELECT store_id, 'billy-2-seater-sofa-1', :u, jsonb_set(jsonb_set("
+                "payload, '{source_product_id}', '\"billy-2-seater-sofa-1\"'), '{source_url}', "
+                "to_jsonb(CAST(:u AS text))), 'old' FROM raw_products ORDER BY id LIMIT 1"
+            ),
+            {"u": f"https://habitt.com{BILLY}"},
+        )
+    ctx = CleaningContext.from_config(config_dir, "habitt")
+    reclean_store(engine=scrape.db, store_slug="habitt", ctx=ctx, max_images=6)
+    assert len(rows(scrape.db)) == 4
+
+
+def test_a_database_that_misses_a_category_is_refused_before_anything_is_written(
+    scrape, config_dir
+):
+    scrape()
+    with scrape.db.begin() as conn:
+        conn.execute(text("UPDATE categories SET slug = 'old_bed' WHERE slug = 'bed_king'"))
+    with pytest.raises(StoreNotFound, match="bed_king.*seed"):
+        scrape()
+    ctx = CleaningContext.from_config(config_dir, "habitt")
+    with pytest.raises(StoreNotFound, match="seed"):
+        reclean_store(engine=scrape.db, store_slug="habitt", ctx=ctx, max_images=6)
 
 
 def test_a_list_of_pages_reads_exactly_those_and_files_them_under_the_given_category(
