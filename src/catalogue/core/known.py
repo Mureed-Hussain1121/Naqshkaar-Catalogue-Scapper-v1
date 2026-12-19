@@ -82,3 +82,39 @@ class KnownProducts:
                 .values(is_active=False)
             )
             self.gone += result.rowcount or 0
+
+
+class ListedPages(KnownProducts):
+    """Exactly the product pages in a list, in its order: for products someone asks for by name."""
+
+    def __init__(self, adapter: BaseAdapter, engine: Engine, pages: dict[str, list[str]]):
+        super().__init__(adapter, engine)
+        self._listed = pages
+
+    def pages(self) -> dict[str, list[str]]:
+        return self._listed
+
+
+def read_page_list(text: str, base_url: str, categories: set[str]) -> dict[str, list[str]]:
+    """Lines of '<product page> <category>', the category as in the store's config. '#' starts a comment.
+
+    A page of another site, a page that is no product page or an unknown category is refused: this list must
+    never lead the scraper somewhere its rules were not checked for."""
+    names = {c.casefold(): c for c in categories}
+    out: dict[str, list[str]] = {}
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        url, _, category = line.partition(" ")
+        page = url.split("?", 1)[0].rstrip("/")
+        if not page.startswith(f"{base_url.rstrip('/')}/products/"):
+            raise ValueError(f"line {number}: {url} is not a product page of {base_url}")
+        if category.strip().casefold() not in names:
+            raise ValueError(
+                f"line {number}: '{category.strip()}' is not one of: {', '.join(sorted(categories))}"
+            )
+        out[page] = [names[category.strip().casefold()]]
+    if not out:
+        raise ValueError("the list has no pages")
+    return out

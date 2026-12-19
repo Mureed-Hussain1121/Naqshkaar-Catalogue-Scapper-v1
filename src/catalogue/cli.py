@@ -20,7 +20,7 @@ from catalogue.cleaning import CleaningContext, RecordRejected, clean
 from catalogue.config import PROJECT_ROOT, get_settings
 from catalogue.core.dryrun import DryRunItem, dry_run, summarize
 from catalogue.core.fetcher import Fetcher, FetchError
-from catalogue.core.known import KnownProducts
+from catalogue.core.known import KnownProducts, ListedPages, read_page_list
 from catalogue.core.logging import configure_logging
 from catalogue.core.runner import Outcome, reclean_store, run_scrape
 from catalogue.db import repository as repo
@@ -208,6 +208,9 @@ def scrape(
     known: bool = typer.Option(
         False, "--known", help="Only the products already saved: today's price, stock and size."
     ),
+    pages: Path = typer.Option(
+        None, help="Only the product pages in this file: one '<url> <category>' per line."
+    ),
     max_requests: int = typer.Option(
         None, help="End the run after this many requests to the store, robots.txt included."
     ),
@@ -222,14 +225,15 @@ def scrape(
 ) -> None:
     """Scrape a store into the database (or, with --dry-run, just show what would be saved).
 
-    A real run needs --limit N, --take, --known or --all, so a typo can never start a huge scrape.
+    A real run needs --limit N, --take, --known, --pages or --all, so a typo can never start a huge scrape.
     Only a complete run (--all, no --category) may mark products that disappeared as inactive.
     --known is the weekly run: it visits only the products we already have.
     """
     settings = get_settings()
-    if not dry_run_flag and limit is None and not all_products and not take and not known:
+    chosen = limit is not None or all_products or take or known or pages
+    if not dry_run_flag and not chosen:
         typer.secho(
-            "Add --limit N (try --limit 20), --take, --known or --all to start a real run.",
+            "Add --limit N (try --limit 20), --take, --known, --pages or --all to start a real run.",
             fg=typer.colors.YELLOW,
             err=True,
         )
@@ -244,11 +248,22 @@ def scrape(
             adapter.take = _quotas(take, {c.category for c in adapter.config.collections})
         if known and (take or category or all_products):
             raise ValueError("--known visits the saved products; it takes only --limit")
-    except (KeyError, ValueError, SeedConfigError, StoreNotAllowed) as exc:
+        listed = None
+        if pages:
+            if known or take or category or all_products:
+                raise ValueError("--pages reads its own list; it takes only --limit")
+            listed = read_page_list(
+                pages.read_text(encoding="utf-8"),
+                adapter.config.base_url,
+                {c.category for c in adapter.config.collections},
+            )
+    except (KeyError, ValueError, OSError, SeedConfigError, StoreNotAllowed) as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
     if known:
         adapter = KnownProducts(adapter, get_engine())
+    if listed:
+        adapter = ListedPages(adapter, get_engine(), listed)
     if not any(c.enabled for c in adapter.config.collections):
         typer.secho(
             "No collections to scrape (check --category and config/stores).",

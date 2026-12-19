@@ -11,7 +11,7 @@ from sqlalchemy.engine import make_url
 from catalogue import targets
 from catalogue.adapters.registry import get_adapter
 from catalogue.cleaning import CleaningContext
-from catalogue.core.known import KnownProducts
+from catalogue.core.known import KnownProducts, ListedPages, read_page_list
 from catalogue.core.runner import run_scrape
 from catalogue.db.session import session_scope
 from catalogue.seed import run_seed
@@ -166,6 +166,38 @@ def test_a_page_the_store_removed_switches_its_products_off(scrape, config_dir):
     adapter, result = known(scrape, config_dir)
     assert adapter.gone == 4 and result.stats.errors == 1
     assert len(rows(scrape.db)) == 4 and not any(r["is_active"] for r in rows(scrape.db))
+
+
+def test_a_list_of_pages_reads_exactly_those_and_files_them_under_the_given_category(
+    scrape, config_dir
+):
+    listed = read_page_list(
+        f"# to replace\nhttps://habitt.com{BILLY}?variant=1 sofas\n\n",
+        "https://habitt.com",
+        {"Sofas", "Beds"},
+    )
+    adapter = ListedPages(get_adapter("habitt", config_dir), scrape.db, listed)
+    ctx = CleaningContext.from_config(config_dir, "habitt")
+    fetcher = make_fetcher(scrape.site)
+    run_scrape(engine=scrape.db, adapter=adapter, fetcher=fetcher, ctx=ctx, max_images=6)
+    assert scrape.site.requests == ["/robots.txt", BILLY]
+    assert len(rows(scrape.db)) == 4 and {r["category_id"] for r in rows(scrape.db)} != {None}
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "https://elsewhere.com/products/a Sofas",
+        "https://habitt.com.evil.test/products/a Sofas",
+        "https://habitt.com/cart Sofas",
+        "https://habitt.com/products/a Boats",
+        "https://habitt.com/products/a",
+        "",
+    ],
+)
+def test_a_list_with_anything_but_the_stores_product_pages_is_refused(line):
+    with pytest.raises(ValueError):
+        read_page_list(line, "https://habitt.com", {"Sofas"})
 
 
 def test_a_quota_stops_before_the_next_category_page(scrape, config_dir):
