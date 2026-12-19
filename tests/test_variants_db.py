@@ -123,6 +123,9 @@ def test_targets_take_two_colours_of_one_sofa_and_say_what_is_short(scrape, conf
         sofas = targets.pick(s, config_dir)[0]
         assert [t.picture_px for t in sofas.picked] == [3360, 1200] and sofas.spare == 2
         assert "2 of 10 (8 short)" in targets.render([sofas])
+        assert [line.split()[0] for line in targets.id_lines([sofas]).splitlines()] == [
+            str(t.product.id) for t in sofas.picked
+        ]
     with scrape.db.begin() as conn:
         conn.execute(text("UPDATE products SET in_stock = false"))
     with session_scope(scrape.db) as s:

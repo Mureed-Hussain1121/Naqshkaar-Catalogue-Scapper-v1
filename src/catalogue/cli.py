@@ -662,11 +662,18 @@ def targets_cmd(
     output: Path = typer.Option(
         None, help="Where to save it (default: reports/targets_<date>.md)."
     ),
+    ids: Path = typer.Option(
+        None,
+        "--ids",
+        help="Also save the product ids, one per line, for `naqshkaar-dashboard select`.",
+    ),
 ) -> None:
     """The products to model first (config/targets.yaml), and what holds the others back."""
     try:
         with session_scope() as session:
-            markdown = target_list.render(target_list.pick(session, get_settings().config_dir))
+            groups = target_list.pick(session, get_settings().config_dir)
+            markdown = target_list.render(groups)
+            id_lines = target_list.id_lines(groups)
     except (ValueError, SeedConfigError) as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
@@ -678,6 +685,9 @@ def targets_cmd(
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(markdown, encoding="utf-8")
     typer.echo(f"Saved to {path}")
+    if ids is not None:
+        ids.write_text(id_lines, encoding="utf-8")
+        typer.echo(f"Product ids saved to {ids}")
 
 
 @app.command("data-dictionary")

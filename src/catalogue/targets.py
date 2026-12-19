@@ -82,6 +82,11 @@ def pick(session: Session, config_dir: Path) -> list[Group]:
     return groups
 
 
+def id_lines(groups: list[Group]) -> str:
+    """The picked products, one per line: the id first, then its name for whoever reads the file."""
+    return "".join(f"{t.product.id}  {t.product.title}\n" for g in groups for t in g.picked)
+
+
 def render(groups: list[Group]) -> str:
     total, wanted = sum(len(g.picked) for g in groups), sum(g.wanted for g in groups)
     out = ["# Target products", "", f"{total} of {wanted} picked.", ""]

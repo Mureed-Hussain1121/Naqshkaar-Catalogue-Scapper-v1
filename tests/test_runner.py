@@ -437,7 +437,10 @@ def test_a_run_interrupted_midway_is_closed_as_failed_not_left_running(world):
 def test_judge_run_treats_an_unreadable_category_page_as_suspect():
     stats = RunStats(urls_found=10, new=10)
     status, notes = judge_run(
-        stats, active_before=10, complete=True, discovery_error=None,
+        stats,
+        active_before=10,
+        complete=True,
+        discovery_error=None,
         discovery_warnings=["Beds: ... failed"],
     )
     assert status == "suspect" and notes[0] == "Beds: ... failed"

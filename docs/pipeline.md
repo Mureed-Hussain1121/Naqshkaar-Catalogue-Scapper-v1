@@ -98,18 +98,14 @@ Start with a recon of the store (robots.txt, how pages are built, where dimensio
 
 ## 6. Running it regularly
 
-Prices and stock change, so schedule a full run, for example weekly. PostgreSQL (Docker) must be running.
+Prices, stock and sometimes sizes change. Once a week, read the products we already have again (nothing new is searched for):
 
-**Linux / macOS (cron):**
-```
-0 3 * * 1  cd /path/to/catalogue-scraper && .venv/bin/python -m catalogue.cli scrape habitt --all >> scrape.log 2>&1
-```
+**Windows:** `powershell -ExecutionPolicy Bypass -File scripts\weekly.ps1` (it also writes `targets.txt` for the dashboard).
+**Linux / macOS:** `.venv/bin/python -m catalogue.cli scrape habitt --known`
 
-**Windows (Task Scheduler):** action "Start a program": program `C:\path\to\catalogue-scraper\.venv\Scripts\python.exe`,
-arguments `-m catalogue.cli scrape habitt --all`, "Start in" the project folder.
+It takes one minute per product page. A store that refuses three times ends the run; run it again the next day, never faster.
 
 Afterwards look at `python -m catalogue.cli report quality` and `list-needs-review`. A non-zero exit code means the run needs attention.
-Roughly 40 to 60 minutes per 1,000 products at the default 2 second delay.
 
 ## 7. Known limitations
 

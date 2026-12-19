@@ -149,7 +149,9 @@ def run_seed(session: Session, config_dir: Path) -> SeedSummary:
     defaults = load_defaults(config_dir, categories)
 
     # a store whose terms forbid collecting keeps its file (the reason is in it) but no database row
-    stores = [s for s in stores if (s.get("terms") or {}).get("automated_collection") != "forbidden"]
+    stores = [
+        s for s in stores if (s.get("terms") or {}).get("automated_collection") != "forbidden"
+    ]
     for s in stores:
         stmt = insert(Store).values(slug=s["slug"], name=s["name"], base_url=s["base_url"])
         session.execute(

@@ -372,9 +372,7 @@ def test_a_picture_that_stays_keeps_its_row_across_a_resync(world):
     engine, _, _ = world
     save(world, make_clean(image_urls=["https://habitt.com/a.jpg", "https://habitt.com/b.jpg"]))
     with session_scope(engine) as s:
-        before = {
-            i.source_url: i.id for i in s.scalars(select(ProductImage))
-        }
+        before = {i.source_url: i.id for i in s.scalars(select(ProductImage))}
     result = save(
         world,
         make_clean(

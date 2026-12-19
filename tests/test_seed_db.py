@@ -59,9 +59,7 @@ def test_seed_updates_changed_values_without_duplicating(db, config_dir, tmp_pat
 
     defaults = (cfg / "category_defaults.yaml").read_text()
     (cfg / "category_defaults.yaml").write_text(
-        defaults.replace(
-            "sofa:              {width_cm: 200", "sofa:              {width_cm: 210"
-        )
+        defaults.replace("sofa:              {width_cm: 200", "sofa:              {width_cm: 210")
     )
     with session_scope(db) as s:
         run_seed(s, cfg)
