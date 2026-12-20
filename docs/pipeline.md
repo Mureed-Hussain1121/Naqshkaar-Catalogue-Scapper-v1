@@ -63,7 +63,7 @@ flowchart LR
   have no category in the app (`published: false`): they are kept here and never published.
 - **Every colour and size is its own product** with its own price, size, stock, picture and link, joined by `line_id`. A variant gets its own
   picture; a picture another variant claims is never used for it, and one with no picture of its own is flagged `variant_picture_unknown`.
-- **Sets** become `components`, each part with its own size from the page. One part without a size: `set_parts_missing`, never a guess.
+- **Sets** become `components`, each part with its own size from the page. One part without a size: `set_parts_missing`, never a guess. A dining table whose page also measures the chairs is held the same way: it is a set that its name does not admit.
 - **Size sanity** (`cleaning/sanity.py`, `config/size_ranges.yaml`): the size is compared with the name (seats, king/queen/single, doors, corner,
   modular, a dresser "with mirror") and with what the category can be. It catches swapped axes, inches read as cm, and one module's size on a whole sofa. A size that fails
   is kept as found, flagged, and never published until a person sets it with `set-dimensions`.

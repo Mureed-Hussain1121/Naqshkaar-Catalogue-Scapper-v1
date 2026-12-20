@@ -48,6 +48,14 @@ def is_set(title: str | None) -> bool:
     return bool(_SET.search(text) or _PLUS.search(text) or extra)
 
 
+def comes_with_chairs(spec: dict[str, str], slug: str | None) -> bool:
+    """ "Nerra 6-Person Dining Table" does not say it, but a page that measures the chairs sells them too. How many
+    is not said, so the set cannot be listed part by part."""
+    return slug == "dining_table" and any(
+        "chair" in pieces_in(k) for k in spec if _DIMENSION_KEY.search(k)
+    )
+
+
 def _category(word: str, main: str | None) -> str:
     text = re.sub(r"\s+", " ", word.casefold())
     if "stand" in text or "bed side" in text or "bedside" in text:

@@ -216,7 +216,7 @@ Codes may carry a detail after a colon, e.g. `dimension_from_category_default:wi
 | `unmapped_category` | The store's category is not in our category map, so the product has no category (and no default size). |
 | `category_conflict` | The title names a different category from the one the store collection gave (e.g. `category_conflict:armchair` for "Arlo Chair" in Sofas). The category is NOT changed; fix it with `set-category`, which clears this reason. |
 | `variant_picture_unknown` | The store ties no picture to this colour or size. The pictures kept are those no other variant claims; a person must pick the right one in the dashboard. |
-| `set_parts_missing` | The name says it is a set, and at least one part has no size of its own on the page. A set is never measured as one box and never guessed. |
+| `set_parts_missing` | The name says it is a set, and at least one part has no size of its own on the page; or a dining table's page also measures its chairs. A set is never measured as one box and never guessed. |
 | `dimension_implausible` | A size is outside what a product of this category can be, see `config/size_ranges.yaml` (detail: the axes). Never auto-corrected. |
 | `dimension_name_mismatch` | The size contradicts the name (detail: `seats`, `doors`, `corner` or a bed size such as `king`). |
 | `dimension_axes_swapped` | The size would make sense with two axes exchanged (detail: which). Never exchanged automatically. |

@@ -201,6 +201,8 @@ def clean(
             _doubt_parts(dims, parts, label, ctx)
         else:
             reasons.append(sets.R_PARTS_MISSING)
+    elif sets.comes_with_chairs(spec, info.slug if info else None):
+        reasons.append(sets.R_PARTS_MISSING)
     if dims is None:
         own = sets.only_its_own(spec, info.slug if info else None)
         own = (

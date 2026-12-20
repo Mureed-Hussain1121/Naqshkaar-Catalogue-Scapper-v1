@@ -307,6 +307,22 @@ def test_a_part_after_a_mirror_or_an_adjective_still_makes_a_set(title):
     assert sets.is_set(title)
 
 
+@pytest.mark.parametrize(
+    "more, is_set",
+    [
+        ({"Chair Dimensions": "22 D x 20 W x 28 H inches"}, True),
+        ({"Chairs": "Not Included"}, False),
+        ({}, False),
+    ],
+)
+def test_a_dining_table_whose_page_gives_the_chairs_size_is_a_set_under_any_name(ctx, more, is_set):
+    spec = {"Table Dimensions": "42 D x 77.5 W x 31 H inches", **more}
+    title = "Nerra 6-Person Dining Table"
+    p = clean(raw(title=title, category_path=["Dining Tables"], spec_table=spec), ctx)
+    assert p.category_slug == "dining_table" and p.width_cm == D("196.9")
+    assert (sets.R_PARTS_MISSING in p.review_reasons) is is_set
+
+
 def test_a_sofa_set_with_a_table_needs_the_tables_size_too(ctx):
     spec = {
         "1 Seater Dimensions": "34 L x 30 W x 36 H Inches",
