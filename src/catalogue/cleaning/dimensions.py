@@ -433,9 +433,7 @@ def parse_dimensions(
         by_label[m.label] = value
         if m.ranged:
             _add(result.reasons, R_RANGE_VALUE)
-    labelled_axes = _axes_from_labels(
-        by_label, result.reasons, lies_lengthwise=lies_lengthwise
-    )
+    labelled_axes = _axes_from_labels(by_label, result.reasons, lies_lengthwise=lies_lengthwise)
 
     if len(labelled_axes) >= 2 or not positional:
         result.axes = labelled_axes

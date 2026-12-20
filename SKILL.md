@@ -284,7 +284,7 @@ Supabase Storage, so a second image store had no reader.)
 
 - Check and respect `robots.txt`. If scraping is disallowed for a path, do not scrape it; report it.
 - Read the store's terms of service before its first request and record them in its config (`terms`). `forbidden` means no request at all.
-- At least 3 s between requests to a store (Habitt: 20 s), one at a time. Three answers of 429 or 403 end the run. Never a proxy, a disguised User-Agent or any other way around a block.
+- At least 10 s between API requests and 60 s between product pages of a store, one run per store at a time. Obey `Retry-After`; slow down after the first refusal; three refusals end the run. Never a proxy, a disguised User-Agent or any other way around a block.
 - Send a clear User-Agent identifying the project, e.g. `FYP-Catalogue-Bot/1.0 (contact: <team email>)`.
 - Retry transient errors (429, 5xx, timeouts) with exponential backoff; give up after a configured number of attempts.
 - Cache fetched pages locally in development so selectors can be tuned without re-hitting the site. The cache is ON by default for `--dry-run` and OFF for a real run (a real run must see today's prices and stock); entries expire after 24 hours either way.

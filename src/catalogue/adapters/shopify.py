@@ -42,7 +42,7 @@ _PRICE_TEXT = re.compile(r"current price\s*(?:rs\.?|pkr)?\s*([\d,\.]+)", re.I)
 _ORIGINAL_PRICE_TEXT = re.compile(r"original price\s*(?:rs\.?|pkr)?\s*([\d,\.]+)", re.I)
 _IMAGE_EXT = re.compile(r"\.(?:jpe?g|png|webp|avif)$", re.I)
 _DROP_QUERY = {"width", "height", "crop"}
-_NO_BRAND = {None, "Furniture"}  # what Habitt writes where a brand belongs
+_NO_BRAND = {"", "furniture", "home"}  # what Habitt writes where a brand belongs
 _NO_VARIANT = "default title"  # what Shopify calls the only variant of a product without options
 
 
@@ -181,7 +181,7 @@ class ShopifyAdapter:
             original_price_raw=original_raw,
             currency_raw=structured.currency_raw,
             description=description,
-            brand=structured.brand or self.config.default_brand,
+            brand=self._brand(structured.brand),
             category_path=self._category_hints.get(url) or structured.category_path,
             image_urls=self._images(main, structured, url),
             spec_table=spec_table,
@@ -200,10 +200,13 @@ class ShopifyAdapter:
         product = self.product_json(html)
         return [base] if product is None else self.records(base, product, url)
 
+    def _brand(self, vendor: str | None) -> str | None:
+        name = clean_title(vendor)
+        return self.config.default_brand if (name or "").casefold() in _NO_BRAND else name
+
     def api_base(self, node: dict[str, Any], url: str) -> RawProduct:
         """What parse_product_page gives, from the Storefront API's product (adapters/storefront.py)."""
         section = clean_text(node.get("descriptionHtml"))
-        vendor = clean_title(node.get("vendor"))
         title = clean_title(node.get("title"))
         first = next(iter(node["variants"]["nodes"]), {})
         stock = {True: "in stock", False: "out of stock"}.get(first.get("availableForSale"))
@@ -216,7 +219,7 @@ class ShopifyAdapter:
             original_price_raw=(first.get("compareAtPrice") or {}).get("amount"),
             currency_raw=(first.get("price") or {}).get("currencyCode"),
             description=self.description_from(section),
-            brand=self.config.default_brand if vendor in _NO_BRAND else vendor,
+            brand=self._brand(node.get("vendor")),
             category_path=self._category_hints.get(url) or [],
             spec_table=self.spec_table(section),
             availability_raw=stock,

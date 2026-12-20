@@ -196,8 +196,8 @@ class Fetcher:
             answer = result.json()
         except ValueError as exc:
             raise FetchError(f"{url} did not answer with JSON", url, result.status_code) from exc
-        if self.cache_dir:
-            self._cache_write(key, result)
+        if self.cache_dir and not (isinstance(answer, dict) and answer.get("errors")):
+            self._cache_write(key, result)  # GraphQL reports errors with a 200: never keep one
         return answer
 
     def get_json(self, url: str, *, refresh: bool = False) -> Any:

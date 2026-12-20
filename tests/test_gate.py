@@ -134,3 +134,21 @@ def test_shopifys_430_is_a_refusal(tmp_path):
                 one.get(PAGE)
         with pytest.raises(StoreBlocked):
             one.get(PAGE)
+
+
+def test_an_error_that_comes_as_a_normal_answer_is_never_kept(tmp_path):
+    answers = [{"errors": [{"message": "try later"}]}, {"data": {"n": 1}}]
+    asked = []
+
+    def reply(request):
+        asked.append(request)
+        return httpx.Response(200, json=answers[min(len(asked), 2) - 1])
+
+    asking = Fetcher(
+        user_agent="t", delay_seconds=0, respect_robots=False, cache_dir=tmp_path,
+        transport=httpx.MockTransport(reply), sleep=lambda s: None,
+    )  # fmt: skip
+    url = "https://shop.test/api/graphql.json"
+    assert "errors" in asking.post_json(url, {"query": "q"})
+    assert [asking.post_json(url, {"query": "q"}) for _ in range(2)] == [{"data": {"n": 1}}] * 2
+    assert len(asked) == 2  # the good answer was kept, the error was not

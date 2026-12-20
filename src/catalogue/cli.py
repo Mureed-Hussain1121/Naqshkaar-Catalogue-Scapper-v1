@@ -825,7 +825,9 @@ def import_dump(
         with restored(path, settings.database_url, keep=keep) as url:
             source = get_engine(url)
             try:
-                typer.echo(f"Restored apart, as {source.url.database}" + (" (kept)" if keep else ""))
+                typer.echo(
+                    f"Restored apart, as {source.url.database}" + (" (kept)" if keep else "")
+                )
                 result = merge(
                     source,
                     get_engine(),

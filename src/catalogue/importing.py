@@ -134,7 +134,9 @@ def _restore(dump: Path, kind: str, name: str, container: str) -> None:
             with source.open("rb") as f:
                 done = subprocess.run(command, stdin=f, capture_output=True, check=False)
         except FileNotFoundError as exc:
-            raise DumpError("docker was not found: the dump is restored inside its container") from exc
+            raise DumpError(
+                "docker was not found: the dump is restored inside its container"
+            ) from exc
     said = [line for line in done.stderr.decode("utf-8", "replace").splitlines() if line.strip()]
     errors = [x for x in said if "ERROR:" in x and not _ONLY_OWNERS.search(x)]
     if kind == "sql":

@@ -121,6 +121,9 @@ def test_three_refusals_end_the_run_as_failed_and_switch_nothing_off(scrape):
 
 
 def test_targets_take_two_colours_of_one_sofa_and_say_what_is_short(scrape, config_dir):
+    html = scrape.site.product_html
+    assert "28 H Inches" in html  # and a back of 34: here the page agrees with itself
+    scrape.site.product_html = html.replace("28 H Inches", "34 H Inches")
     scrape()
     with session_scope(scrape.db) as s:
         sofas = targets.pick(s, config_dir)[0]

@@ -1,10 +1,10 @@
 # Naqshkaar Catalogue Scraper
 
-Collects buyable furniture from retailer websites (first: Habitt), cleans and normalises it, and stores it in
+Collects buyable furniture from retailers (Habitt and Interwood, through Shopify's Storefront API), cleans and normalises it, and stores it in
 PostgreSQL, with links to its pictures on the store's site. Every product keeps the link to the retailer's page, so the app's
 "Buy" button sends the user to the real store.
 
-**Version 1.2.** This is the catalogue data layer only. The 3D studio, the API and the design environment are separate
+**Version 2.1.** This is the catalogue data layer only. The 3D studio, the API and the design environment are separate
 work; `docs/data_dictionary.md` describes the contract with the 3D pipeline.
 
 | Document | What it is |
@@ -12,7 +12,8 @@ work; `docs/data_dictionary.md` describes the contract with the 3D pipeline.
 | `README.md` (this file) | Setup, daily use, command reference, troubleshooting |
 | `docs/pipeline.md` | How the scraper works, protections, adding a store, scheduling, **known limitations** |
 | `docs/data_dictionary.md` | Every table and column, allowed values, review codes, the 3D pipeline contract |
-| `docs/recon_habitt.md` | What was learned about Habitt, and what was not verified |
+| `docs/recon_storefront.md` | The Storefront API: what it gives, its limits, the first full runs, signed requests |
+| `docs/recon_habitt.md`, `docs/recon_interwood.md` | What was learned about each store, its permission, and what was not verified |
 | `SKILL.md` | The specification and rules the project was built to |
 | `CHANGELOG.md` | What each sprint added |
 
@@ -46,14 +47,11 @@ python -m catalogue.cli db-check
 pytest
 ```
 
-`db-check` should show PostgreSQL connected, `pg_trgm extension: installed`, `Migration revision: 0004`, 9 tables and the row counts.
-`pytest` (about 520 tests) uses a separate database called `<your database>_test`, created automatically, so your data is never touched.
+`db-check` should show PostgreSQL connected, `pg_trgm extension: installed`, `Migration revision: 0006`, 10 tables and the row counts.
+`pytest` (about 660 tests) uses a separate database called `<your database>_test`, created automatically, so your data is never touched.
 If PostgreSQL is not running, the database tests are skipped, not failed.
 
-## 3. First real run (please do this before trusting the scraper)
-
-The Habitt adapter was built from the page structure observed on two live pages and tested against fixtures that
-reproduce it (`docs/recon_habitt.md`). It has not been run against the live site, so check it yourself:
+## 3. First run on your machine
 
 ```bash
 python -m catalogue.cli robots-check https://habitt.com/
@@ -80,7 +78,8 @@ python -m catalogue.cli list-needs-review                                    # w
 python -m catalogue.cli set-dimensions 7 -w 215 -d 92 -H 84                  # fix one size after checking the store page
 python -m catalogue.cli set-category 6 armchair                             # a chair the store listed under Sofas
 python -m catalogue.cli report quality                                       # how good is the catalogue?
-python -m catalogue.cli scrape habitt --all                                  # the whole configured store
+python -m catalogue.cli scrape habitt --all                                  # the whole configured store, about 4 minutes
+python -m catalogue.cli targets --ids targets.txt                            # what to model first
 ```
 
 Each product of a run is reported as `NEW`, `UPDATED` (changed fields listed), `unchanged`, `REJECTED` (a hard failure, with reasons) or `ERROR`.
@@ -98,6 +97,10 @@ Run everything as `python -m catalogue.cli <command>`; add `-v` after `cli` for 
 | `robots-check <url>` | What a site's robots.txt allows for our bot, its crawl delay and sitemaps. |
 | `scrape <store> --dry-run [--limit N] [--category X] [--json]` | Fetch, clean and print. Saves nothing. Default limit 5. |
 | `scrape <store> --limit N` or `--all` `[--category X] [--cache]` | Real run. Needs `--limit` or `--all`. Only `--all` without `--category` may mark vanished products inactive. Always fetches live pages unless you add `--cache`. |
+| `scrape <store> --missing-sizes --limit N` | Read the product pages (one a minute) of products whose size the API does not give. |
+| `scrape <store> --reader pages` | Read product pages instead of the API. Slow; for when the API is closed to us. |
+| `targets [--ids FILE]` | The products to model first, and what holds the others back. |
+| `import-dump <file> [--dry-run]` | Take raw records and links from a teammate's database dump. Never over newer data. `docs/pipeline.md`, section 6. |
 | `reclean <store>` | Re-clean the saved raw records with your latest rules. Fetches nothing. |
 | `list-needs-review [--store S] [--limit N]` | Products that need a human look: id, size, reasons, store link. |
 | `set-dimensions <id> -w <cm> -d <cm> -H <cm>` | Record sizes checked by hand. The scraper never overwrites them. |
@@ -163,7 +166,7 @@ is wide (18 of 20 correct means 70% to 97%): say so in the report, or check more
 
 | File | Purpose |
 |---|---|
-| `config/stores/habitt.yaml` | Base URL, delay, and the category pages ("collections") scraped, each with the name of OUR category. Disable or add collections here. |
+| `config/stores/<store>.yaml` | Base URL, permission, API version, delay, and the category pages ("collections") scraped, each with the name of OUR category. Disable or add collections here. |
 | `config/categories.yaml` | Our category tree and each leaf's `placement_type` (floor / wall / ceiling / surface). |
 | `config/category_defaults.yaml` | Approximate fallback size in cm per category, used only when a product has no dimensions. Edit freely. |
 | `config/category_map/habitt.yaml` | Habitt category names that do not match ours, mapped to our slugs. |
@@ -171,13 +174,14 @@ is wide (18 of 20 correct means 70% to 97%): say so in the report, or check more
 
 ## 10. Troubleshooting
 
+- **`another run is asking habitt.com now`:** one run per store at a time. Wait for it to end.
 - **Port 5432 already in use** (a local PostgreSQL exists): set `POSTGRES_PORT=5433` in `.env`, use port `5433` in `DATABASE_URL`, run `docker compose up -d` again.
 - **Docker complains about `POSTGRES_PASSWORD`:** it must be set in `.env`.
 - **Password changed after the first start:** PostgreSQL keeps the password it was created with. Change it inside the database, or, only if you have no data yet,
   `docker compose down -v` and start again (`-v` deletes the stored data).
 - **Special characters in the password** (`@ : / % #`) must be URL-encoded inside `DATABASE_URL`.
 - **`Store 'habitt' is not in the database`:** run `python -m catalogue.cli seed`.
-- **`Migration revision` is not 0004 / "column does not exist":** run `alembic upgrade head`.
+- **`Migration revision` is not 0006 / "column does not exist":** run `alembic upgrade head`.
 - **`scrape` says `robots.txt ... refusing to scrape`:** the site forbids our bot, or it could not be read (no internet, site down). Run `robots-check <url>`.
 - **A run ends `SUSPECT` (exit code 3):** it found nothing, many pages failed, far fewer products than before, or a category page could not be read (Habitt may have renamed a collection: fix its URL in `config/stores/habitt.yaml`). Nothing was marked inactive. Look at the notes
   printed under the summary; the site's layout may have changed (see "A selector broke" below).
@@ -200,9 +204,9 @@ Scheduling regular runs is described in `docs/pipeline.md`.
 ## 12. Project layout
 
 ```
-alembic/            database migrations (0001 schema, 0002-0003 image upload tracking added then removed, 0004 manual categories)
+alembic/            database migrations (0001 schema, 0002-0003 image upload tracking added then removed, 0004 manual categories, 0005 the app's category names and variants, 0006 saved progress)
 config/             stores, categories, default sizes, category maps (yaml)
-docs/               pipeline.md, data_dictionary.md, recon_habitt.md
+docs/               pipeline.md, data_dictionary.md, recon_*.md
 examples/           raw_product_sample.json for `clean-check`
 src/catalogue/
   config.py         settings from .env
@@ -214,6 +218,7 @@ src/catalogue/
   db/               models.py (tables), repository.py (saving rules), session.py
   core/             fetcher.py, extractors.py, runner.py, dryrun.py, urls.py, logging.py
   cleaning/         price.py, dimensions.py, text.py, categories.py, validate.py, pipeline.py
-  adapters/         base.py, registry.py, habitt.py
+  adapters/         base.py, registry.py, storefront.py (the API), shopify.py (pages), habitt.py, interwood.py
+  importing.py      a teammate's dump
 tests/              pytest; fixtures/habitt holds the page fixtures (synthetic until you save real ones)
 ```

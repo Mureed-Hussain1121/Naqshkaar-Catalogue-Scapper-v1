@@ -319,6 +319,8 @@ def test_only_products_without_a_size_are_read_from_their_page_and_it_is_kept(sh
         def extract_all(self, url, fetcher):
             asked.append(url)
             html = (PAGES / "real_billy_2_seater.html").read_text(encoding="utf-8")
+            assert "28 H Inches" in html  # and a back of 34: here the page agrees with itself
+            html = html.replace("28 H Inches", "34 H Inches")
             return get_adapter("habitt", shop.config_dir).parse_variants(html, url)
 
     def fallback():

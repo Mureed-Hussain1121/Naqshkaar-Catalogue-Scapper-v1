@@ -90,9 +90,7 @@ def products(engine) -> dict[str, Product]:
         return found
 
 
-def test_their_record_is_cleaned_by_our_rules_and_dated_when_they_read_it(
-    ours, theirs, config_dir
-):
+def test_their_record_is_cleaned_by_our_rules_and_dated_when_they_read_it(ours, theirs, config_dir):
     have(theirs, record(), NEWER)
     result = take(theirs, ours, config_dir)
     assert result.counts["new"] == 1
@@ -273,8 +271,12 @@ needs_container = pytest.mark.skipif(not _container_runs(), reason="the database
 def left_behind(engine) -> list[str]:
     with engine.connect() as conn:
         return list(
-            conn.scalars(text("SELECT datname FROM pg_database WHERE datname LIKE 'catalogue_imp%'"))
-        ) + list(conn.scalars(text("SELECT rolname FROM pg_roles WHERE rolname LIKE 'catalogue_imp%'")))
+            conn.scalars(
+                text("SELECT datname FROM pg_database WHERE datname LIKE 'catalogue_imp%'")
+            )
+        ) + list(
+            conn.scalars(text("SELECT rolname FROM pg_roles WHERE rolname LIKE 'catalogue_imp%'"))
+        )
 
 
 @needs_container

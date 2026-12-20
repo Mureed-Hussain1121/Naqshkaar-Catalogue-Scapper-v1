@@ -7,8 +7,19 @@
 > with price (in paisa), stock and featured picture, and every picture with its full size. So one request gives every colour and size, and the
 > `.js` endpoints are not needed. `#site-main`, "About the Product" and the "Key: value" lines are confirmed. Sizes may also sit in the
 > variant's own name ("3-Seater (W:70 x D:27 x H:38.5 Inches)"). Habitt's own terms add: pictures "may include props or accessories for
-> display purposes only". It answered 429 after four pages at 4 s, after five at 20 s, and on the second page at 60 s (three runs on
-> 2026-12-19, each ended by the scraper itself). The next step is a letter to Habitt, not a smaller delay. Trimmed real pages: `tests/fixtures/habitt/real_*.html`.
+> display purposes only". Trimmed real pages: `tests/fixtures/habitt/real_*.html`.
+>
+> **Correction 2026-12-20: the numbers given here for Habitt's page limit were wrong.** This report said that Habitt answered 429 after four pages at 4 s, after five
+> at 20 s and on the second page at 60 s. Those runs are not a measurement: on 2026-12-19 two runs overlapped, so the store saw more
+> requests, and closer together, than any one run counted. One run per store is now enforced by a lock.
+>
+> **Measured again on 2026-12-20, one run alone:** the first product page was answered; the second, 60 s later, got 429, and so did the
+> next try two minutes after that; then we stopped the run. Less than half an hour before, the Storefront API had answered 21 requests at 10 s without a refusal.
+> So product pages are limited much more strictly than the API. We have not looked for the exact limit and will not: pages are read only for
+> products whose size the API does not give, a few at a time.
+>
+> **Main source since 2026-12-20:** Shopify's Storefront API (`docs/recon_storefront.md`). The owner confirmed Habitt's permission on the
+> same day; the written copy is to be filed.
 
 Date: 2026-11-25. Method: public web search plus fetching two live pages (a category page and a product
 page) with the assistant's web tools. These tools return a text rendering of a page, not the raw HTML,

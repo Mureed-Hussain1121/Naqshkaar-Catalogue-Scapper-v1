@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.1.0
+
+**Products come from Shopify's Storefront API**, up to 100 per request, instead of one page at a time. Same products, same ids. Product pages are
+the fallback for sizes the API's text does not give (`--missing-sizes`). Habitt and Interwood are both collected; the owner confirmed their permission.
+
+**One run per store at a time**, progress saved after every answer (migration 0006), `Retry-After` obeyed and remembered, slower after the first
+refusal, over after the third. The claim that we had measured Habitt's page limit is withdrawn: two runs had overlapped.
+
+**`import-dump`** takes raw records and links from a teammate's dump, restored apart, never over newer data.
+
+**Beds are stored the right way round.** "43 W x 79 L" became 201 cm wide and 110 cm deep; a bed's length now runs away from the wall. Also read: "28 Seat H x
+34 Overall H", "62 W (Day Bed) x 31 H", "47 Dia x 19 H", a letter I typed for a bar, 2.5-seaters.
+
+**Two more doubts wait for a person:** a "Dresser with Mirror" whose height is the dresser's alone (`dimension_without_mirror`; the picture shows both, so its
+model would be squashed), and a back higher than the whole piece (`dimension_part_taller`).
+
 ## 2.0.0
 
 **One contract with the dashboard and the app** (`contract/catalogue-product/v1`)

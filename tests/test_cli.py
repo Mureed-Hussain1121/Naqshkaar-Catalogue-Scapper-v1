@@ -30,7 +30,7 @@ def test_db_check_command(cli_env):
     assert result.exit_code == 0, result.output
     assert "pg_trgm extension: installed" in result.output
     assert "Migration revision: 0006" in result.output
-    assert "stores=1" in result.output
+    assert "stores=2" in result.output
 
 
 def test_db_check_reports_connection_problem(monkeypatch):

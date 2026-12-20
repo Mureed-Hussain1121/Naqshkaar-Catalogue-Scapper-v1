@@ -26,10 +26,8 @@ from catalogue.schema import RawProduct
 
 log = get_logger("storefront")
 
-PICTURES, VARIANTS = (
-    20,
-    30,
-)  # per product in a list; a product with more variants is asked for alone
+PICTURES = 20  # per product in a list
+VARIANTS = 30  # a product with more is asked for alone
 MOST_VARIANTS = 250
 BY_HANDLE = 25  # products asked for by name in one request
 SMALLEST_PAGE = 5
@@ -75,9 +73,8 @@ class StorefrontAdapter:
         self.gone = 0  # counted by run_scrape
         self.seen_before: set[str] = set()  # product pages an earlier, unfinished run has read
         self.products_before = 0
-        self._ready: dict[
-            str, dict[str, Any] | None
-        ] = {}  # url -> the API's product, None: not sold
+        # url -> the API's product; None when it is no longer sold
+        self._ready: dict[str, dict[str, Any] | None] = {}
 
     @property
     def config(self) -> StoreConfig:

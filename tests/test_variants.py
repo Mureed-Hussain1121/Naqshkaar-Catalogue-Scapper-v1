@@ -44,7 +44,9 @@ def test_each_colour_is_its_own_product_with_its_own_picture(adapter, ctx):
     assert red.attributes["original_price"] == "67998.00"
     assert {p.line_id for p in found} == {"habitt:9107689898202"}
     assert len({p.source_product_id for p in found}) == len({p.product_url for p in found}) == 4
-    assert not any(p.needs_review for p in found)
+    # the page says "28 H" and "Back Height: 34 Inches": a person decides, and that is the only doubt
+    assert {tuple(p.review_reasons) for p in found} == {("dimension_part_taller",)}
+    assert {p.brand for p in found} == {"Habitt"}
 
 
 def test_each_size_takes_its_own_size_price_and_stock(adapter, ctx):
@@ -319,6 +321,34 @@ def test_a_sofa_set_with_a_table_needs_the_tables_size_too(ctx):
     assert p.components is not None and [c["category"] for c in p.components] == [
         "sofa", "sofa", "sofa", "coffee_table",
     ]  # fmt: skip
+
+
+def test_a_dresser_with_a_mirror_needs_the_height_with_the_mirror(ctx):
+    """Live in 2026-12: 30 dressers, each pictured with its mirror, measured without it."""
+    info = ctx.categories["dresser"]
+
+    def doubts(name, height):
+        size = {"width": D(122), "depth": D(46), "height": D(height)}
+        return sanity.check(name=name, label=None, slug="dresser", size=size, ranges=info.ranges)
+
+    assert doubts("Nysa Dresser with Mirror", 76) == ["dimension_without_mirror"]
+    assert doubts("Bella Dresser With Mirror", 99) == ["dimension_without_mirror"]
+    assert doubts("Gul Bahar Dresser with Mirror", 100) == []
+    assert doubts("Alpen Dresser", 76) == []
+
+
+def test_a_back_higher_than_the_whole_is_a_contradiction(ctx):
+    spec = {"Dimensions": "47 L x 28 W x 28 H Inches", "Back Height": "34 Inches"}
+    assert sanity.part_taller(spec, D("71.1"))  # 28 inches, live in 2026-12: the Billy sofa
+    assert not sanity.part_taller(spec, D("86.4"))  # equal is fine
+    assert not sanity.part_taller({"Back Height": "34", "Seat Height": "40 in"}, D("71.1"))
+    assert not sanity.part_taller(spec, None)
+    sofa = RawProduct(
+        store_slug="habitt", source_url="https://habitt.com/products/billy", title="Billy 2 Seater Sofa",
+        source_product_id="billy", price_raw="Rs. 33,999", category_path=["Sofas"], spec_table=spec,
+        image_urls=["https://habitt.com/a.jpg"],
+    )  # fmt: skip
+    assert "dimension_part_taller" in clean(sofa, ctx).review_reasons
 
 
 @pytest.mark.parametrize("line", ["Bed Side Table Dimensions", "Side Table Dimensions"])

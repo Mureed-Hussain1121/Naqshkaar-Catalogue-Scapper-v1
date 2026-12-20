@@ -8,11 +8,13 @@ Every code starts with "dimension": it is cleared when a person sets the size by
 
 from __future__ import annotations
 
+import re
 from decimal import Decimal
 from pathlib import Path
 
 import yaml
 
+from catalogue.cleaning.dimensions import parse_dimensions
 from catalogue.cleaning.variants import bed_size, seats
 
 R_IMPLAUSIBLE = "dimension_implausible"  # :axes outside the category's range
@@ -21,6 +23,8 @@ R_SWAPPED = "dimension_axes_swapped"  # :axis/axis would fit if exchanged
 R_INCHES = "dimension_looks_like_inches"  # fits only when read as inches
 R_NOT_NAMED = "dimension_size_not_named"  # several sizes sold, one size line that names none
 R_ONE_MODULE = "dimension_one_module"  # one seat's size on a whole sofa
+R_NO_MIRROR = "dimension_without_mirror"  # "Dresser with Mirror", and only the dresser's height
+R_PART_TALLER = "dimension_part_taller"  # the back is higher than the whole
 
 Size = dict[str, Decimal]
 Ranges = dict[str, tuple[Decimal, Decimal]]
@@ -44,6 +48,23 @@ def load_ranges(config_dir: Path, slugs: set[str]) -> dict[str, Ranges]:
         if any(lo <= 0 or lo >= hi for lo, hi in out[slug].values()):
             raise ValueError(f"size_ranges.yaml: '{slug}' needs 0 < smallest < largest")
     return out
+
+
+_WITH_MIRROR = re.compile(r"(?:\bwith|&|\+|\band)\s+(?:a\s+)?mirror", re.I)
+MIRROR_STANDS = Decimal(100)  # cm: no dresser with its mirror up is lower
+_PART_HEIGHT = re.compile(r"^(?:back|backrest|headboard|overall|total)\b.*\bheight\b", re.I)
+
+
+def part_taller(spec: dict[str, str], height: Decimal | None) -> bool:
+    """ "Dimensions: 47 L x 28 W x 28 H" and "Back Height: 34 inches" cannot both be true."""
+    if height is None:
+        return False
+    for key, value in spec.items():
+        if _PART_HEIGHT.search(key):
+            part = parse_dimensions(f"Height: {value}").axes.get("height")
+            if part and not part.assumed and part.cm > height + 1:
+                return True
+    return False
 
 
 def _outside(size: Size, ranges: Ranges) -> list[str]:
@@ -81,6 +102,10 @@ def check(
         doors = _count(text, "door")
         if doors and not 28 * doors <= width <= 85 * doors:
             reasons.append(f"{R_NAME}:doors")
+    elif slug in ("dresser", "chest"):
+        # its picture shows the mirror on top: a model pressed into the dresser's height is wrong
+        if _WITH_MIRROR.search(text) and size["height"] < MIRROR_STANDS:
+            reasons.append(R_NO_MIRROR)
     elif slug == "dining_table":
         places = (seats(label) or seats(name) or [0])[0]
         smallest = {4: 70, 6: 120, 8: 160, 10: 200}.get(places)
@@ -105,8 +130,6 @@ def _sofa(text: str, label: str | None, slug: str, width: Decimal, depth: Decima
 
 
 def _count(text: str, what: str) -> int | None:
-    import re
-
     m = re.search(rf"\b(\d|two|three|four|five|six|single)\s*-?\s*{what}s?\b", text, re.I)
     if not m:
         return None

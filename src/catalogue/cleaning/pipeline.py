@@ -231,6 +231,8 @@ def clean(
             size={a: v for a, v in size.items() if v is not None},
             ranges=info.ranges if info else None,
         )
+        if sanity.part_taller(own, dims.height_cm):
+            doubts.append(sanity.R_PART_TALLER)
         if doubts:
             dims.reasons.extend(doubts)
             dims.confidence = "low"
