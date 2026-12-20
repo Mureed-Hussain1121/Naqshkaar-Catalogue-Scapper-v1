@@ -35,6 +35,15 @@ class StoreTerms:
 
 
 @dataclass(frozen=True)
+class StorefrontApi:
+    """How to ask a Shopify store's Storefront API (`api` in config/stores/<slug>.yaml)."""
+
+    version: str  # e.g. 2026-10; each is supported for a year
+    delay_seconds: float = 10.0
+    page_size: int = 100
+
+
+@dataclass(frozen=True)
 class CollectionSpec:
     url: str
     category: str  # name (or "Parent > Child" path) of OUR category for products found here
@@ -51,6 +60,7 @@ class StoreConfig:
     title_suffix: str | None = None
     max_pages: int = 30
     terms: StoreTerms | None = None
+    api: StorefrontApi | None = None
     collections: tuple[CollectionSpec, ...] = field(default_factory=tuple)
 
     def only_category(self, name: str) -> StoreConfig:
@@ -102,6 +112,13 @@ class StoreConfig:
             terms = StoreTerms(
                 verdict, str(t["checked"]), " ".join(str(t.get("note") or "").split())
             )
+        api = None
+        if data.get("api"):
+            api = StorefrontApi(**{k: v for k, v in data["api"].items()})
+            if api.delay_seconds < 3 or not 1 <= api.page_size <= 250:
+                raise StoreConfigError(
+                    f"{path.name}: api needs delay_seconds >= 3, page_size 1 to 250"
+                )
         return cls(
             slug=data["slug"],
             name=data["name"],
@@ -111,6 +128,7 @@ class StoreConfig:
             title_suffix=data.get("title_suffix"),
             max_pages=int(data.get("max_pages", 30)),
             terms=terms,
+            api=api,
             collections=tuple(collections),
         )
 

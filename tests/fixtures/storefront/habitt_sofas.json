@@ -1,0 +1,644 @@
+[
+ {
+  "id": "gid://shopify/Product/15287665197274",
+  "handle": "sofa-cumbed",
+  "title": "Noma Sofa Cum Bed",
+  "productType": "",
+  "vendor": "Furniture",
+  "availableForSale": true,
+  "descriptionHtml": "<p data-pm-slice=\"1 1 []\"><span>Description</span></p>\n<p><span>The Noma Sofa Cum Bed combines everyday comfort with practical functionality in a contemporary design. Its clean silhouette and quilted tufted detailing create a refined look, while the convertible design allows it to transition easily from comfortable seating to an additional sleeping space, making it ideal for living rooms, guest rooms, and compact interiors.</span></p>\n<p><span>Product Details</span></p>\n<ul>\n<li>\n<span>Product Type: Sofa Cum Bed</span><br><span></span>\n</li>\n<li>\n<span>Seating Capacity: 3 Persons</span><br><span></span>\n</li>\n<li>\n<span>Material: Solid Wood Structure</span><br><span></span>\n</li>\n<li>\n<span>Upholstery: Suede Fabric</span><br><span></span>\n</li>\n<li>\n<span>Dimensions: 70 L × 40 W × 18 H Inches</span><br><span></span>\n</li>\n<li>\n<span>Available Colours: Brown, Beige &amp; Dark Blue</span><br><span></span>\n</li>\n<li>\n<span>Convertible Design: Sofa to Bed</span><br><span></span>\n</li>\n<li><span>Availability: Exclusively Online</span></li>\n</ul>",
+  "onlineStoreUrl": "https://habitt.com/products/sofa-cumbed",
+  "updatedAt": "2026-12-19T02:08:33Z",
+  "images": {
+   "pageInfo": {
+    "hasNextPage": false
+   },
+   "nodes": [
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/ChocolateTuftedSofainSunlitScandiLivingRoom_1.png?v=1793014735",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/BrownTuftedSuedeSofaonWhite_4c43ef2a-42ce-494d-9c59-85905c20bb51.png?v=1793001583",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/TuftedTanMid-CenturySofa_1.png?v=1793014733",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/TuftedTealMid-CenturySofaBed.png?v=1793001582",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/TuftedChocolateBrownUpholsteredBench_e1e7a348-7a56-4070-8843-45b37281fa33.png?v=1793001583",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/Mid-CenturyBrownTuftedFutonSofa_024c56f6-260a-4833-b3b6-8b5cfa72220c.png?v=1793001583",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/NavyTuftedModernOttoman.png?v=1793001576",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/rn-image_picker_lib_temp_7289dd2a-bdc4-45be-89b6-586c841ea6c4.png?v=1792842279",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/ModernTuftedTanArmlessSofa.png?v=1792994305",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/rn-image_picker_lib_temp_7f30e8f6-b6ce-4c87-82f9-6dc24525874a.png?v=1792842279",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/TuftedTanMid-CenturySofa.png?v=1792994305",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/TuftedCamelUpholsteredDaybedonBlackLegs.png?v=1792994311",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/DarkTealTuftedMid-CenturySofaBed.png?v=1793001582",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/TuftedCamelUpholsteredDaybedonBlackLegs_c81b0126-8b1c-44a5-9918-b2aeaecbdfa1.png?v=1793001583",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/ModernTuftedTanArmlessSofa_df73f5ad-5f2d-4963-89ab-c1787c45eea0.png?v=1793001583",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/TuftedTanMid-CenturySofa_c19faa98-7d56-4f9f-9622-296ac211c97a.png?v=1793001583",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/ModernNavyTuftedSofaLivingRoom.png?v=1793001576",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/SunlitBeigeTuftedSofaRetreat.png?v=1793014734",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/SunlitBrownSofaLivingRoom_6d1c59c4-2633-41fe-a5cc-4e47371ef9a4.png?v=1793001583",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/rn-image_picker_lib_temp_5cb8997f-4baa-4da4-8a3c-d9d8ed99193c.png?v=1792842279",
+     "width": 1254,
+     "height": 1254
+    }
+   ]
+  },
+  "variants": {
+   "pageInfo": {
+    "hasNextPage": false
+   },
+   "nodes": [
+    {
+     "id": "gid://shopify/ProductVariant/67683565928666",
+     "title": "Brown",
+     "sku": null,
+     "availableForSale": true,
+     "price": {
+      "amount": "39000.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "65000.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Brown"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/ChocolateTuftedSofainSunlitScandiLivingRoom_1.png?v=1793014735"
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/67683565961434",
+     "title": "Beige",
+     "sku": "3206000794",
+     "availableForSale": true,
+     "price": {
+      "amount": "39000.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "65000.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Beige"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/SunlitBeigeTuftedSofaRetreat.png?v=1793014734"
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/67683565994202",
+     "title": "Dark Blue",
+     "sku": null,
+     "availableForSale": true,
+     "price": {
+      "amount": "39000.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "65000.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Dark Blue"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/ModernNavyTuftedSofaLivingRoom.png?v=1793001576"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "gid://shopify/Product/9107689898202",
+  "handle": "billy-2-seater-sofa-1",
+  "title": "Billy 2 Seater Sofa",
+  "productType": "",
+  "vendor": "Furniture",
+  "availableForSale": true,
+  "descriptionHtml": "<p data-pm-slice=\"1 1 []\"><span>Description</span></p>\n<p><span>The Billy 2 Seater Sofa is designed to offer comfortable seating without taking up too much space, making it a practical choice for compact living rooms, bedrooms, and lounge areas. Built with a solid wood and plywood structure, it combines everyday durability with a clean contemporary look and is available in multiple fabric and colour options.</span></p>\n<p><span>Product Details</span></p>\n<ul>\n<li>\n<span>Product Type: 2 Seater Sofa</span><br><span></span>\n</li>\n<li>\n<span>Structure: Solid Wood &amp; Plywood</span><br><span></span>\n</li>\n<li>\n<span>Wood: Fresh Solid Wood</span><br><span></span>\n</li>\n<li>\n<span>Dimensions: 47 L × 28 W × 28 H Inches</span><br><span></span>\n</li>\n<li>\n<span>Arm Height: 11 Inches</span><br><span></span>\n</li>\n<li>\n<span>Back Height: 34 Inches</span><br><span></span>\n</li>\n<li>\n<span>Back Height with Cushions: 24 Inches</span><br><span></span>\n</li>\n<li>\n<span>Fabric Options: Red, Off-White &amp; Light Green in Suede Fabric; Grey in Jute Fabric</span><br><span></span>\n</li>\n<li><span>Available Colours: Off-White, Red, Light Green &amp; Grey</span></li>\n</ul>",
+  "onlineStoreUrl": "https://habitt.com/products/billy-2-seater-sofa-1",
+  "updatedAt": "2026-12-19T20:00:16Z",
+  "images": {
+   "pageInfo": {
+    "hasNextPage": false
+   },
+   "nodes": [
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/c_76476f6f-0a3b-44b7-83d1-57524c37609b.jpg?v=1765260671",
+     "width": 1200,
+     "height": 1200
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/BillySofa_BlueWall_1.webp?v=1773291740",
+     "width": 3360,
+     "height": 3360
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/b_e2e4962e-6687-4e2f-b8d1-70b384063a6a.jpg?v=1773291740",
+     "width": 1200,
+     "height": 1200
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/a_d457bae4-a9de-47b3-b07a-4efbe78e2389.jpg?v=1773291740",
+     "width": 1200,
+     "height": 1200
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/WhatsApp_Image_2026-06-09_at_1.28.00_PM.jpg?v=1781001316",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/5_7188b9c9-8c3f-45e3-ac8d-f29cf1f95a48.jpg?v=1773291740",
+     "width": 1200,
+     "height": 1200
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/6_517937ce-741a-406d-9e70-38f87ba05f30.jpg?v=1773291740",
+     "width": 1200,
+     "height": 1200
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/1_35acd59e-b32e-4c13-87b1-d72a11df08ce.jpg?v=1773291740",
+     "width": 1200,
+     "height": 1200
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/2_7a14aeac-ca6f-4ade-a1c3-db82f2042f1a.jpg?v=1773291740",
+     "width": 1200,
+     "height": 1200
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/3_021e4fa0-1a8c-4904-9d02-dcc8e994232b.jpg?v=1773291740",
+     "width": 1200,
+     "height": 1200
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/4_0e08f6eb-875e-41c0-8c38-be455f3d60bd.jpg?v=1773291740",
+     "width": 1200,
+     "height": 1200
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/seating-furniture-billy-2-seater-sofa-37268788379866.jpg?v=1780578864",
+     "width": 1200,
+     "height": 1200
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/seating-furniture-billy-2-seater-sofa-37268788543706.jpg?v=1780578865",
+     "width": 1200,
+     "height": 1200
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/seating-furniture-billy-2-seater-sofa-37268788805850.jpg?v=1780578864",
+     "width": 1200,
+     "height": 1200
+    }
+   ]
+  },
+  "variants": {
+   "pageInfo": {
+    "hasNextPage": false
+   },
+   "nodes": [
+    {
+     "id": "gid://shopify/ProductVariant/47193513033946",
+     "title": "2 Seater / Off White",
+     "sku": "3206000036",
+     "availableForSale": true,
+     "price": {
+      "amount": "33999.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "67998.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Seating Capacity",
+       "value": "2 Seater"
+      },
+      {
+       "name": "Colors",
+       "value": "Off White"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/a_d457bae4-a9de-47b3-b07a-4efbe78e2389.jpg?v=1773291740"
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/47193560383706",
+     "title": "2 Seater / Red",
+     "sku": "3206000036",
+     "availableForSale": true,
+     "price": {
+      "amount": "33999.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "67998.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Seating Capacity",
+       "value": "2 Seater"
+      },
+      {
+       "name": "Colors",
+       "value": "Red"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/c_76476f6f-0a3b-44b7-83d1-57524c37609b.jpg?v=1765260671"
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/47193560416474",
+     "title": "2 Seater / Light Green",
+     "sku": "3206000036",
+     "availableForSale": true,
+     "price": {
+      "amount": "33999.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "67998.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Seating Capacity",
+       "value": "2 Seater"
+      },
+      {
+       "name": "Colors",
+       "value": "Light Green"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/b_e2e4962e-6687-4e2f-b8d1-70b384063a6a.jpg?v=1773291740"
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/47195840086234",
+     "title": "2 Seater / Grey",
+     "sku": "3206000036",
+     "availableForSale": true,
+     "price": {
+      "amount": "33999.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "67998.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Seating Capacity",
+       "value": "2 Seater"
+      },
+      {
+       "name": "Colors",
+       "value": "Grey"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/BillySofa_BlueWall_1.webp?v=1773291740"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "gid://shopify/Product/8818799935706",
+  "handle": "hestin-single-2-3-seater-sofa",
+  "title": "Hestin Sofa (Single, 2 & 3 Seater)",
+  "productType": "Living Room",
+  "vendor": "Furniture",
+  "availableForSale": true,
+  "descriptionHtml": "<p data-pm-slice=\"1 1 []\"><span>Description</span></p>\n<p><span>The Hestin Sofa combines timeless styling with comfortable everyday seating, making it a refined choice for living rooms, lounges, and formal sitting areas. Built with a solid wooden frame and upholstered in soft suede fabric, it offers a balanced blend of durability, comfort, and elegant design across multiple seating sizes.</span></p>\n<p><span>Product Details</span></p>\n<ul>\n<li>\n<span>Product Type: Sofa</span><br><span></span>\n</li>\n<li>\n<span>Available Sizes: Single Seater, 2 Seater &amp; 3 Seater</span><br><span></span>\n</li>\n<li>\n<span>Structure: Solid Wooden Frame</span><br><span></span>\n</li>\n<li>\n<span>Upholstery: Suede Fabric</span><br><span></span>\n</li>\n<li>\n<span>Single Seater Dimensions: 32 W × 27 D × 38.5 H Inches</span><br><span></span>\n</li>\n<li>\n<span>2 Seater Dimensions: 48 W × 27 D × 38.5 H Inches</span><br><span></span>\n</li>\n<li><span>3 Seater Dimensions: 70 W × 27 D × 38.5 H Inches</span></li>\n</ul>",
+  "onlineStoreUrl": "https://habitt.com/products/hestin-single-2-3-seater-sofa",
+  "updatedAt": "2026-12-04T12:39:49Z",
+  "images": {
+   "pageInfo": {
+    "hasNextPage": false
+   },
+   "nodes": [
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/0_6380c837-a8f9-4225-b166-8beda6fdb0a1.jpg?v=1760591638",
+     "width": 889,
+     "height": 889
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/LIRF96AAB248200.jpg?v=1760591638",
+     "width": 1826,
+     "height": 1826
+    }
+   ]
+  },
+  "variants": {
+   "pageInfo": {
+    "hasNextPage": false
+   },
+   "nodes": [
+    {
+     "id": "gid://shopify/ProductVariant/47555710779610",
+     "title": "Single Seater (W:32 x D:27 x H:38.5 Inches)",
+     "sku": "3206000249",
+     "availableForSale": false,
+     "price": {
+      "amount": "32450.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "64900.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Size",
+       "value": "Single Seater (W:32 x D:27 x H:38.5 Inches)"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/0_6380c837-a8f9-4225-b166-8beda6fdb0a1.jpg?v=1760591638"
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/47555710812378",
+     "title": "2-Seater Seater (W:48 x D:27 x H:38.5 Inches)",
+     "sku": "3206000247",
+     "availableForSale": false,
+     "price": {
+      "amount": "61600.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "123200.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Size",
+       "value": "2-Seater Seater (W:48 x D:27 x H:38.5 Inches)"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/0_6380c837-a8f9-4225-b166-8beda6fdb0a1.jpg?v=1760591638"
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/47555710845146",
+     "title": "3-Seater (W:70 x D:27 x H:38.5 Inches)",
+     "sku": "3206000248",
+     "availableForSale": true,
+     "price": {
+      "amount": "80250.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "160500.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Size",
+       "value": "3-Seater (W:70 x D:27 x H:38.5 Inches)"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/0_6380c837-a8f9-4225-b166-8beda6fdb0a1.jpg?v=1760591638"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "gid://shopify/Product/9006807089370",
+  "handle": "terra-seat-2-seater-sofa",
+  "title": "Terra Seat 2 Seater Sofa",
+  "productType": "",
+  "vendor": "Furniture",
+  "availableForSale": true,
+  "descriptionHtml": "<p data-pm-slice=\"1 1 []\"><span>Description</span></p>\n<p><span>The Terra Seat 2 Seater Sofa combines clean contemporary lines with generous comfort, creating a warm and inviting addition to the living room. Its solid wood platform base in a rich walnut finish adds natural character, while plush fabric upholstery and high-resilience foam cushions provide supportive seating for everyday relaxation.</span></p>\n<p><span>Product Details</span></p>\n<ul>\n<li>\n<span>Product Type: 2 Seater Sofa</span><br><span></span>\n</li>\n<li>\n<span>Base: Solid Wood Platform Base</span><br><span></span>\n</li>\n<li>\n<span>Finish: Walnut Finish</span><br><span></span>\n</li>\n<li>\n<span>Upholstery: Plush Fabric</span><br><span></span>\n</li>\n<li>\n<span>Cushioning: High-Resilience Foam</span><br><span></span>\n</li>\n<li><span>Dimensions: 78 W × 36 D × 32 H Inches</span></li>\n</ul>",
+  "onlineStoreUrl": "https://habitt.com/products/terra-seat-2-seater-sofa",
+  "updatedAt": "2026-12-16T14:27:46Z",
+  "images": {
+   "pageInfo": {
+    "hasNextPage": false
+   },
+   "nodes": [
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/11_a1da926c-cae2-49eb-8720-2de422f18f2e.jpg?v=1756203246",
+     "width": 1024,
+     "height": 1024
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/WhatsAppImage2025-08-25at4.50.27PM_2.jpg?v=1756203246",
+     "width": 1200,
+     "height": 1200
+    }
+   ]
+  },
+  "variants": {
+   "pageInfo": {
+    "hasNextPage": false
+   },
+   "nodes": [
+    {
+     "id": "gid://shopify/ProductVariant/46812839674074",
+     "title": "Default Title",
+     "sku": "LIGR03AAD258200",
+     "availableForSale": true,
+     "price": {
+      "amount": "67150.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "79000.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Title",
+       "value": "Default Title"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/11_a1da926c-cae2-49eb-8720-2de422f18f2e.jpg?v=1756203246"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "gid://shopify/Product/8891113701594",
+  "handle": "noirline-2-5-3-seater-sofa-minimalist-design-maximum-comfort",
+  "title": "Noirline 2.5/3 Seater Sofa",
+  "productType": "",
+  "vendor": "Furniture",
+  "availableForSale": true,
+  "descriptionHtml": "<p data-pm-slice=\"1 1 []\"><span>Description</span></p>\n<p><span>The Noirline Sofa combines clean contemporary lines with plush comfort, making it a refined choice for modern living spaces. Its suede fabric upholstery, leatherette detailing, and sturdy MS pipe frame create a balanced mix of comfort, durability, and understated style.</span></p>\n<p><span>Product Details</span></p>\n<ul>\n<li>\n<span>Product Type: Sofa</span><br><span></span>\n</li>\n<li>\n<span>Available Sizes: 2.5 Seater &amp; 3 Seater</span><span></span>\n</li>\n<li>\n<span>Frame &amp; Legs: MS Pipe</span><br><span></span>\n</li>\n<li>\n<span>Upholstery: Suede Fabric</span><br><span></span>\n</li>\n<li>\n<span>Additional Material: Leatherette</span><br><span></span>\n</li>\n<li>\n<span>2.5 Seater Dimensions: 68.5 W × 33.5 D × 33.5 H Inches</span><br><span></span>\n</li>\n<li><span>3 Seater Dimensions: 79 W × 33.5 D × 33.5 H Inches</span></li>\n</ul>",
+  "onlineStoreUrl": "https://habitt.com/products/noirline-2-5-3-seater-sofa-minimalist-design-maximum-comfort",
+  "updatedAt": "2026-12-08T11:16:06Z",
+  "images": {
+   "pageInfo": {
+    "hasNextPage": false
+   },
+   "nodes": [
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/9d5d2013-89de-4d0d-822f-447c4ef69bb6.png?v=1784697339",
+     "width": 1254,
+     "height": 1254
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/01_1.jpg?v=1749333773",
+     "width": 4339,
+     "height": 4338
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/01_2.jpg?v=1749333773",
+     "width": 3918,
+     "height": 3918
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/01_3.jpg?v=1749333773",
+     "width": 3525,
+     "height": 3525
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/01_4.jpg?v=1749333773",
+     "width": 3705,
+     "height": 3706
+    }
+   ]
+  },
+  "variants": {
+   "pageInfo": {
+    "hasNextPage": false
+   },
+   "nodes": [
+    {
+     "id": "gid://shopify/ProductVariant/47555730571482",
+     "title": "2.5-Seater (W:68.5 x D:33.5 x H:33.5 Inches)",
+     "sku": "3204000173",
+     "availableForSale": true,
+     "price": {
+      "amount": "216750.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "255000.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Size",
+       "value": "2.5-Seater (W:68.5 x D:33.5 x H:33.5 Inches)"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/01_1.jpg?v=1749333773"
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/47555730604250",
+     "title": "3-Seater (W:79 x D:33.5 x H:33.5 Inches)",
+     "sku": "LIRG06AAB254200",
+     "availableForSale": false,
+     "price": {
+      "amount": "199499.3",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "284999.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Size",
+       "value": "3-Seater (W:79 x D:33.5 x H:33.5 Inches)"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0429/7654/2881/files/9d5d2013-89de-4d0d-822f-447c4ef69bb6.png?v=1784697339"
+     }
+    }
+   ]
+  }
+ }
+]

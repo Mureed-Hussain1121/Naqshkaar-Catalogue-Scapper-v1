@@ -1,0 +1,501 @@
+[
+ {
+  "id": "gid://shopify/Product/9797176656167",
+  "handle": "como-sofa-set",
+  "title": "Como Sofa",
+  "productType": "",
+  "vendor": "Interwood",
+  "availableForSale": true,
+  "descriptionHtml": "<h2>About this item:</h2>\n<ul>\n<li>Como sofa’s rich texture and soft, neutral tones elevate the modern interior by adding warmth, depth, and a refined sense of comfort.<br>\n</li>\n<li>Upholstered in premium Sand Beige fabric offering a soft and luxurious feel.<br>\n</li>\n<li>Combines plush Ball Polyester back with high-resilience Flex &amp; latex Foam seating for enduring support and shape retention.<br>\n</li>\n<li>Sturdy black chrome-finished legs for a sleek, modern touch.<br>\n</li>\n<li>Minimalist yet inviting, ideal for both contemporary and classic spaces.<br>\n</li>\n<li>Also available in Olive green velvet as well.</li>\n</ul>\n<h2>Specification:</h2>\n<ul>\n<li>\n<strong>1-Seater Size: </strong>41 W | 32 D | 32 H (Inches)<strong></strong>\n</li>\n<li>\n<strong>2.5-Seater Size: </strong>77 W | 32 D | 32 H (Inches)<br>\n</li>\n</ul>\n<p><strong>Olive Green Velvet:</strong></p>\n<ul>\n<li>\n<strong>Structure</strong>: Plywood <br>\n</li>\n<li>\n<strong>Fabric:</strong> Olive green velvet<br>\n</li>\n<li>\n<strong>Legs:</strong> Black Chrome Finish</li>\n</ul>\n<p><strong>Sand Beige:</strong></p>\n<ul>\n<li>\n<strong>Upholstery:</strong> Sand Beige fabric<strong><br></strong>\n</li>\n<li>\n<strong>Legs: </strong>Black Chrome Finish<strong><br></strong>\n</li>\n</ul>\n<h2>Description: </h2>\n<p>A blend of elegance and comfort, the Como Sofa is designed to bring a sophisticated charm to your living space. Its plush Sand Beige fabric upholstery and sleek black chrome-finished legs create a timeless aesthetic, making it the perfect centerpiece for modern interiors. The seating experience is both luxurious and supportive, combining plush Ball Polyester in the back cushions with high-resilience Flex &amp; Latex Foam in the seats. This premium blend ensures the sofa retains its shape while providing lasting support. Also available in olive green velvet.</p>",
+  "onlineStoreUrl": "https://interwood.pk/products/como-sofa-set",
+  "updatedAt": "2026-12-18T13:34:09Z",
+  "images": {
+   "pageInfo": {
+    "hasNextPage": false
+   },
+   "nodes": [
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Como_Sofa_2.png?v=1758204122",
+     "width": 920,
+     "height": 700
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Como_Two_Seater_Sofa_Olive_Green_2_30c1e8cd-5f7f-4a8f-bfa9-ea7bf51ab438.webp?v=1758204122",
+     "width": 920,
+     "height": 700
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Como_Single_Seater_Olive_Green_7_fefab606-b400-4c00-a557-febdb6642c85.webp?v=1758204122",
+     "width": 920,
+     "height": 700
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Como_Single_Seater_Olive_Green_1_258e4b46-f044-4ddd-be68-df84df0b1c9e.webp?v=1758204122",
+     "width": 920,
+     "height": 700
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/ComoSofa1Seater-SandBeige.webp?v=1770725935",
+     "width": 920,
+     "height": 700
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/ComoSofa2.5Seater-SandBeige.webp?v=1770725935",
+     "width": 920,
+     "height": 700
+    }
+   ]
+  },
+  "variants": {
+   "pageInfo": {
+    "hasNextPage": false
+   },
+   "nodes": [
+    {
+     "id": "gid://shopify/ProductVariant/50244075356455",
+     "title": "Olive Green Velvet / 1 Seater",
+     "sku": "FG020004071",
+     "availableForSale": true,
+     "price": {
+      "amount": "79650.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "88500.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Olive Green Velvet"
+      },
+      {
+       "name": "Size",
+       "value": "1 Seater"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Como_Single_Seater_Olive_Green_7_fefab606-b400-4c00-a557-febdb6642c85.webp?v=1758204122"
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/50244075389223",
+     "title": "Olive Green Velvet / 2.5 Seater",
+     "sku": "FG020004072",
+     "availableForSale": true,
+     "price": {
+      "amount": "146250.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "162499.99"
+     },
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Olive Green Velvet"
+      },
+      {
+       "name": "Size",
+       "value": "2.5 Seater"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Como_Two_Seater_Sofa_Olive_Green_2_30c1e8cd-5f7f-4a8f-bfa9-ea7bf51ab438.webp?v=1758204122"
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/50832130179367",
+     "title": "Sand Beige / 1 Seater",
+     "sku": "FG020004521",
+     "availableForSale": true,
+     "price": {
+      "amount": "79650.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "88500.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Sand Beige"
+      },
+      {
+       "name": "Size",
+       "value": "1 Seater"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/ComoSofa1Seater-SandBeige.webp?v=1770725935"
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/50832130212135",
+     "title": "Sand Beige / 2.5 Seater",
+     "sku": "FG020004522",
+     "availableForSale": true,
+     "price": {
+      "amount": "146250.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "162499.99"
+     },
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Sand Beige"
+      },
+      {
+       "name": "Size",
+       "value": "2.5 Seater"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/ComoSofa2.5Seater-SandBeige.webp?v=1770725935"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "gid://shopify/Product/10038494331175",
+  "handle": "romano-sofa-set",
+  "title": "Romano Sofa Set",
+  "productType": "",
+  "vendor": "Interwood",
+  "availableForSale": true,
+  "descriptionHtml": "<h2>About this item:</h2>\n<ul>\n<li>Soft curved design with a cozy and comfortable look.<br>\n</li>\n<li>Upholstered in soft off-white textured fabric for a warm, elegant look.<br>\n</li>\n<li>Includes loose cushions for added comfort and styling flexibility.<br>\n</li>\n<li>Super flex foam seat &amp; back for luxurious softness and cloud-like comfort.<br>\n</li>\n<li>Smooth, rounded edges enhance its contemporary and relaxed feel.<br>\n</li>\n<li>Strong mahogany wood footing with a black stained finish for lasting durability and contrast.<br>\n</li>\n<li>Spacious seating makes it perfect for living rooms, lounges, or family spaces.<br>\n</li>\n<li>Crafted with attention to detail to combine comfort, style, and longevity.</li>\n</ul>\n<h2>Specifications: </h2>\n<ul>\n<li>\n<strong>1-Seater Size:</strong> 40W | 36D | 30H (inches)</li>\n<li>\n<strong>2-Seater Size:</strong><span> 75W | 36D | 30H (inches)</span>\n</li>\n<li>\n<strong>3-Seater Size:</strong><span> 97W | 36D | 30H (inches)</span>\n</li>\n<li>\n<strong>Upholstery</strong>: Off-White Textured Fabric &amp; Leatherette Olive Green<br>\n</li>\n<li>\n<strong>Footing</strong>: Mahogany wood with Black Stain</li>\n</ul>\n<h2>Product Description:  </h2>\n<p>Romano showcases a sleek, modern design with smooth curves that add elegance to any living space. Its off-white textured fabric gives it a soft, luxurious feel while maintaining a clean, contemporary look. The rounded edges and low profile create a relaxed yet stylish vibe, perfect for modern, minimalist. The loose cushions, including a unique round one, enhance both comfort and visual interest. Super flex foam seat &amp; back for luxurious softness and cloud-like comfort. Supported by sturdy mahogany wood legs with a black stain finish, this piece beautifully balances comfort, craftsmanship, and timeless design — making it a standout centerpiece for any room.</p>\n<p><strong>Note:  </strong>Imagery is computer generated and may vary slightly from actual product in terms of colors and details. </p>",
+  "onlineStoreUrl": "https://interwood.pk/products/romano-sofa-set",
+  "updatedAt": "2026-12-08T10:52:37Z",
+  "images": {
+   "pageInfo": {
+    "hasNextPage": false
+   },
+   "nodes": [
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Romano_Sofa_Main.webp?v=1765355886",
+     "width": 920,
+     "height": 700
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Romano_Sofa_2S.webp?v=1767937764",
+     "width": 920,
+     "height": 700
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Romano_Sofa_1S.webp?v=1767937764",
+     "width": 920,
+     "height": 700
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Romano_Sofa_3S.webp?v=1770725848",
+     "width": 920,
+     "height": 700
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Romano_Sofa_Leatherette_Olive_Green_TI-DANFU-004__1S_02.png?v=1779345050",
+     "width": 3500,
+     "height": 3500
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Romano_Sofa_Leatherette_Olive_Green_TI-DANFU-004__3S_01.png?v=1779345041",
+     "width": 3500,
+     "height": 3500
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Romano_Sofa_Leatherette_Olive_Green_TI-DANFU-004__3S_02.png?v=1779345040",
+     "width": 3500,
+     "height": 3500
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Romano_Sofa_Leatherette_Olive_Green_TI-DANFU-004__2S_01.png?v=1779345044",
+     "width": 3500,
+     "height": 3500
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Romano_Sofa_Leatherette_Olive_Green_TI-DANFU-004__2S_02.png?v=1779345046",
+     "width": 3500,
+     "height": 3500
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Romano_Sofa_Leatherette_Olive_Green_TI-DANFU-004__1S_01.png?v=1779345049",
+     "width": 3500,
+     "height": 3500
+    }
+   ]
+  },
+  "variants": {
+   "pageInfo": {
+    "hasNextPage": false
+   },
+   "nodes": [
+    {
+     "id": "gid://shopify/ProductVariant/51418294321447",
+     "title": "1 Seater / Off-White",
+     "sku": "FG020004675",
+     "availableForSale": true,
+     "price": {
+      "amount": "81900.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "91000.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Size",
+       "value": "1 Seater"
+      },
+      {
+       "name": "Color",
+       "value": "Off-White"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Romano_Sofa_1S.webp?v=1767937764"
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/51418294354215",
+     "title": "1 Seater / Green Velvet",
+     "sku": "FG020004825",
+     "availableForSale": true,
+     "price": {
+      "amount": "90450.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "100500.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Size",
+       "value": "1 Seater"
+      },
+      {
+       "name": "Color",
+       "value": "Green Velvet"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Romano_Sofa_Leatherette_Olive_Green_TI-DANFU-004__1S_01.png?v=1779345049"
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/51418294386983",
+     "title": "2 Seater / Off-White",
+     "sku": "FG020004676",
+     "availableForSale": true,
+     "price": {
+      "amount": "139950.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "155500.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Size",
+       "value": "2 Seater"
+      },
+      {
+       "name": "Color",
+       "value": "Off-White"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Romano_Sofa_2S.webp?v=1767937764"
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/51418294419751",
+     "title": "2 Seater / Green Velvet",
+     "sku": "FG020004826",
+     "availableForSale": true,
+     "price": {
+      "amount": "153900.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "171000.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Size",
+       "value": "2 Seater"
+      },
+      {
+       "name": "Color",
+       "value": "Green Velvet"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Romano_Sofa_Leatherette_Olive_Green_TI-DANFU-004__2S_01.png?v=1779345044"
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/51418294452519",
+     "title": "3 Seater / Off-White",
+     "sku": "FG020004560",
+     "availableForSale": true,
+     "price": {
+      "amount": "178650.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "198500.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Size",
+       "value": "3 Seater"
+      },
+      {
+       "name": "Color",
+       "value": "Off-White"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Romano_Sofa_3S.webp?v=1770725848"
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/51418294485287",
+     "title": "3 Seater / Green Velvet",
+     "sku": "FG020004827",
+     "availableForSale": true,
+     "price": {
+      "amount": "195300.01",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "217000.01"
+     },
+     "selectedOptions": [
+      {
+       "name": "Size",
+       "value": "3 Seater"
+      },
+      {
+       "name": "Color",
+       "value": "Green Velvet"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Romano_Sofa_Leatherette_Olive_Green_TI-DANFU-004__3S_01.png?v=1779345041"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "gid://shopify/Product/10308720296231",
+  "handle": "jasper-sofa-2-seater",
+  "title": "Jasper Modular Sofa",
+  "productType": "",
+  "vendor": "Interwood",
+  "availableForSale": true,
+  "descriptionHtml": "<h2>About this item:</h2>\n<ul>\n<li>Contemporary Comfort: A modern two-seater sofa featuring an elegant asymmetrical design, upholstered in soft ivory velvet fabric.</li>\n<li>Superior Seating: Features high-resilience Latex foam in the seat for exceptional softness and long-lasting comfort along with Super flex foam on the seat provides luxurious, cloud-like comfort.</li>\n<li>Built to Last: Constructed with a durable Plywood frame and supported by sturdy Wooden Footing.</li>\n<li>Stylish Accent: Includes throw cushions with ball polyester filling in textured Burnt Ginger Fabric.</li>\n<li>Flexibility: Easily rearrange, add, or subtract modules to customize the size and shape; club it with a chaise lounge &amp;amp; corner to fit any living space perfectly</li>\n</ul>\n<h2>Specification:</h2>\n<ul>\n<li>2-Seater Sofa Size: 66 W | 40 D I 35 H (Inches)</li>\n<li>Corner Sofa Size: 42 W | 42 D I 35 H (Inches)</li>\n<li>CHAISE LOUNGE: 72 W | 40 D I 35 H (Inches)</li>\n<li>Upholstery: Ivory velvet Fabric </li>\n<li>Legs: Mahogany Wood with Black Paint</li>\n<li>Throw Cushions: Burnt Ginger </li>\n</ul>\n<h2>Product Description:</h2>\n<p>Designed to bring modern elegance and exceptional comfort to your living space, this contemporary two-seater sofa showcases a distinctive asymmetrical silhouette upholstered in luxurious ivory velvet fabric. Its soft, inviting form is complemented by textured Burnt Ginger accent cushions, creating a sophisticated aesthetic, asymmetrical design with a graceful curved armrest. The seat combines high-resilience latex foam with Super Flex foam to deliver plush, cloud-like comfort and lasting support for everyday relaxation. Built on a durable plywood frame with sturdy wooden footing, this sofa offers reliable strength and stability. Its modular design provides the flexibility to expand, rearrange, or combine with additional units, allowing you to create a seating configuration that perfectly suits your space and lifestyle.</p>\n<p> </p>",
+  "onlineStoreUrl": "https://interwood.pk/products/jasper-sofa-2-seater",
+  "updatedAt": "2026-12-18T13:32:06Z",
+  "images": {
+   "pageInfo": {
+    "hasNextPage": false
+   },
+   "nodes": [
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/JasperSofaNewFinish.jpg?v=1789130665",
+     "width": 3500,
+     "height": 2625
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Jasper_sofa_3__jpg.jpg?v=1784977673",
+     "width": 2500,
+     "height": 1875
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/JasperModules_1_NewFinish.png?v=1784803418",
+     "width": 3000,
+     "height": 3000
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Jasper_Modules_1_New_Finish.png?v=1784808123",
+     "width": 3000,
+     "height": 3000
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/JasperSofaNewFinish_2.png?v=1784803416",
+     "width": 2200,
+     "height": 2200
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/JasperSofaNewFinish_1.png?v=1784803416",
+     "width": 2200,
+     "height": 2200
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/JasperModules_2_NewFinish.png?v=1784803417",
+     "width": 3000,
+     "height": 3000
+    },
+    {
+     "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/JasperModules_3_NewFinish.png?v=1784803417",
+     "width": 3000,
+     "height": 3000
+    }
+   ]
+  },
+  "variants": {
+   "pageInfo": {
+    "hasNextPage": false
+   },
+   "nodes": [
+    {
+     "id": "gid://shopify/ProductVariant/51697408934183",
+     "title": "Left-facing",
+     "sku": "FG020004782",
+     "availableForSale": true,
+     "price": {
+      "amount": "109200.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "136500.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Chaise or sectional orientation",
+       "value": "Left-facing"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/JasperModules_1_NewFinish.png?v=1784803418"
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/51697408966951",
+     "title": "Right-facing",
+     "sku": "FG020004779",
+     "availableForSale": true,
+     "price": {
+      "amount": "109200.0",
+      "currencyCode": "PKR"
+     },
+     "compareAtPrice": {
+      "amount": "136500.0"
+     },
+     "selectedOptions": [
+      {
+       "name": "Chaise or sectional orientation",
+       "value": "Right-facing"
+      }
+     ],
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0777/5666/2055/files/Jasper_Modules_1_New_Finish.png?v=1784808123"
+     }
+    }
+   ]
+  }
+ }
+]

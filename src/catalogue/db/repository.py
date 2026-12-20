@@ -17,11 +17,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.orm import Session
@@ -274,6 +276,26 @@ def switch_off_page(
     return result.rowcount or 0
 
 
+def _keep_page_size(existing: Product, values: dict[str, Any]) -> None:
+    """The API's text has no size for some products whose page does (`scrape --missing-sizes`). A
+    category's typical size never replaces one that was read from the store's page."""
+    extra = (existing.attributes or {}).get("extra") or {}
+    if not extra.get("page_read"):
+        return
+    new_extra = {**(values["attributes"].get("extra") or {}), "page_read": True}
+    values["attributes"] = {**values["attributes"], "extra": new_extra}
+    if (
+        existing.dimension_source in ("scraped_spec", "parsed_text")
+        and values.get("dimension_source") == "category_default"
+    ):
+        for name in DIMENSION_FIELDS:
+            values[name] = getattr(existing, name)
+        kept = [r for r in existing.review_reasons if is_dimension_reason(r)]
+        others = [r for r in values["review_reasons"] if not is_dimension_reason(r)]
+        values["review_reasons"] = others + kept
+        values["needs_review"] = bool(values["review_reasons"])
+
+
 def upsert_product(
     session: Session,
     store_id: int,
@@ -310,6 +332,8 @@ def upsert_product(
         reasons = [r for r in values["review_reasons"] if not is_dimension_reason(r)]
         values["review_reasons"] = reasons
         values["needs_review"] = bool(reasons)
+
+    _keep_page_size(existing, values)
 
     if existing.category_source == "manual":
         # Normally cleaning already used the person's category (manual_category_slug). This keeps
@@ -375,6 +399,17 @@ def _url_hash(url: str) -> str:
     return hashlib.sha256(url.encode("utf-8")).hexdigest()
 
 
+_CDN = re.compile(r"/(?:cdn/shop|s/files/(?:\d+/)+)/?((?:files|products)/[^?#]+)")
+
+
+def picture_key(url: str) -> str:
+    """One picture, one key: a Shopify store serves the same file at its own address
+    (habitt.com/cdn/shop/files/a.jpg?v=1) and at the CDN's (cdn.shopify.com/s/files/1/2/3/files/a.jpg?v=1)."""
+    parts = urlsplit(url)
+    found = _CDN.search(parts.path)
+    return f"{found.group(1)}?{parts.query}" if found else url
+
+
 def sync_images(
     session: Session,
     product_id: int,
@@ -385,7 +420,11 @@ def sync_images(
     """Make product_images match `urls` (first = primary, at most `max_images`).
 
     Rows record the SOURCE url of each picture; nothing is downloaded here. Images that are no
-    longer listed are removed."""
+    longer listed are removed. A picture we have keeps the address it was first found at."""
+    rows = list(session.scalars(select(ProductImage).where(ProductImage.product_id == product_id)))
+    address = {picture_key(row.source_url): row.source_url for row in rows}
+    sizes = {address.get(picture_key(u), u): size for u, size in (sizes or {}).items()}
+    urls = [address.get(picture_key(u), u) for u in urls]
     desired: list[tuple[str, str]] = []
     seen: set[str] = set()
     for url in urls:
@@ -397,7 +436,6 @@ def sync_images(
         if len(desired) >= max_images:
             break
 
-    rows = list(session.scalars(select(ProductImage).where(ProductImage.product_id == product_id)))
     existing = {row.source_url_hash: row for row in rows}
     old_primary = next((h for h, row in existing.items() if row.is_primary), None)
     new_primary = desired[0][1] if desired else None

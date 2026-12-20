@@ -6,6 +6,8 @@ Features (SKILL.md section 11):
   * retries with exponential backoff on timeouts, connection errors, 429 and 5xx
   * a store that refuses us (429 or 403) three times in a run ends the run: we back off and never
     look for a way around a block
+  * after a refusal the run asks at half the speed, and Retry-After is obeyed, also by the next run
+  * one process at a time per store (core/gate.py), with the pause kept between runs
   * robots.txt is fetched once per host and respected (fail-closed if it cannot be read)
   * optional on-disk cache of successful responses, for development (entries expire, so a
     cached page can never quietly stand in for a live one for ever)
@@ -20,6 +22,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -27,14 +30,16 @@ from urllib.robotparser import RobotFileParser
 
 import httpx
 
+from catalogue.core.gate import HostGate
 from catalogue.core.logging import event, get_logger
 
 log = get_logger("fetcher")
 
 RETRY_STATUS = {429, 500, 502, 503, 504}
-REFUSED_STATUS = {403, 429}  # "you may not" and "not so fast"
+REFUSED_STATUS = {403, 429, 430}  # "you may not", "not so fast", Shopify's "you look suspicious"
 REFUSAL_LIMIT = 3  # refusals by one host in one run before the run ends
 REFUSAL_PAUSE = 30.0  # seconds, doubled each time, when the store does not say how long to wait
+REST = 3600.0  # seconds to leave a store alone after a run it ended, when it does not say how long
 LONGEST_WAIT = 120.0  # a store that asks for a longer pause gets one: the run ends
 DEFAULT_ACCEPT = "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8"
 
@@ -58,6 +63,10 @@ class RobotsUnavailable(FetchError):
 
 class StoreBlocked(FetchError):
     """The store refused us too often. The whole run must stop: no retry, no way around it."""
+
+
+class StoreBusy(StoreBlocked):
+    """Another run is asking this store right now."""
 
 
 @dataclass
@@ -99,8 +108,10 @@ class Fetcher:
         cache_dir: Path | None = None,
         cache_max_age_seconds: float | None = 86_400.0,
         transport: httpx.BaseTransport | None = None,
+        gate_dir: Path | None = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
+        wall: Callable[[], float] = time.time,
     ):
         self.user_agent = user_agent
         self.delay_seconds = delay_seconds
@@ -112,6 +123,9 @@ class Fetcher:
         self.cache_max_age_seconds = cache_max_age_seconds
         self._sleep = sleep
         self._clock = clock
+        self._wall = wall
+        self._gate_dir = Path(gate_dir) if gate_dir else None
+        self._gates: dict[str, HostGate] = {}
         self._last_request: dict[str, float] = {}
         self.max_requests = max_requests  # the run ends here, whatever is left to visit
         self.requests_made = 0
@@ -133,6 +147,9 @@ class Fetcher:
 
     def close(self) -> None:
         self._client.close()
+        for gate in self._gates.values():
+            gate.release()
+        self._gates.clear()
 
     def __enter__(self) -> Fetcher:
         return self
@@ -161,6 +178,27 @@ class Fetcher:
         if self.cache_dir and result.status_code == 200:
             self._cache_write(url, result)
         return result
+
+    def post_json(
+        self, url: str, payload: dict[str, Any], *, refused: Callable[[Any], bool] | None = None
+    ) -> Any:
+        """POST JSON to an API the store offers, with the same rules as for a page. `refused` finds a
+        "not so fast" that comes as a normal answer (GraphQL does that); it counts like a 429."""
+        body = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+        key = f"{url}#{hashlib.sha256(body).hexdigest()}"
+        if self.cache_dir and (cached := self._cache_read(key)) is not None:
+            event(log, "cache hit", url=url)
+            return cached.json()
+        if self.respect_robots and not self.is_allowed(url):
+            raise RobotsDisallowed(f"robots.txt disallows fetching {url}", url)
+        result = self._request(url, body=body, refused=refused)
+        try:
+            answer = result.json()
+        except ValueError as exc:
+            raise FetchError(f"{url} did not answer with JSON", url, result.status_code) from exc
+        if self.cache_dir:
+            self._cache_write(key, result)
+        return answer
 
     def get_json(self, url: str, *, refresh: bool = False) -> Any:
         return self.get(url, refresh=refresh).json()
@@ -234,12 +272,14 @@ class Fetcher:
     def _delay_for(self, origin: str) -> float:
         robots = self._robots.get(origin)
         crawl = robots.crawl_delay if robots and robots.crawl_delay else 0.0
-        return max(self.delay_seconds, crawl)
+        slower = 2 ** self._refusals.get(urlsplit(origin).netloc, 0)  # it has said "not so fast"
+        return max(self.delay_seconds, crawl) * slower
 
     def _wait_turn(self, url: str) -> None:
         parts = urlsplit(url)
         host = parts.netloc
         origin = f"{parts.scheme}://{parts.netloc}"
+        self._enter(host, url)
         last = self._last_request.get(host)
         if last is not None:
             wait = self._delay_for(origin) - (self._clock() - last)
@@ -247,33 +287,81 @@ class Fetcher:
             if wait > 0:
                 self._sleep(wait)
         self._last_request[host] = self._clock()
+        if host in self._gates:
+            self._gates[host].remember(last_request=self._wall())
+
+    def _enter(self, host: str, url: str) -> None:
+        """Take the store's gate on the first request to it, and carry on where the last run stopped."""
+        if self._gate_dir is None or host in self._gates:
+            return
+        gate = HostGate(self._gate_dir, host)
+        if not gate.acquire():
+            raise StoreBusy(f"another run is asking {host} now; wait until it has finished", url)
+        self._gates[host] = gate
+        now = self._wall()
+        until = gate.state.get("not_before", 0.0)
+        if until > now:
+            when = datetime.fromtimestamp(until).strftime("%Y-%m-%d %H:%M")
+            raise StoreBlocked(f"{host} asked to be left alone until {when}", url)
+        if "last_request" in gate.state:
+            self._last_request[host] = self._clock() - max(0.0, now - gate.state["last_request"])
+
+    def _leave_alone(self, host: str, seconds: float) -> None:
+        if host in self._gates:
+            self._gates[host].remember(not_before=self._wall() + seconds)
+
+    def _asked_to_wait(self, retry_after: str | None) -> float | None:
+        """Retry-After in seconds; it may be a number or a date."""
+        if not retry_after:
+            return None
+        try:
+            return max(0.0, float(retry_after))
+        except ValueError:
+            pass
+        try:
+            return max(0.0, parsedate_to_datetime(retry_after).timestamp() - self._wall())
+        except (ValueError, TypeError):
+            return None
 
     def _refused(self, url: str, status: int, retry_after: str | None) -> float:
         """Count a 429/403. Returns how long to stay away, or ends the run (StoreBlocked)."""
         host = urlsplit(url).netloc
         count = self._refusals[host] = self._refusals.get(host, 0) + 1
-        try:
-            asked = float(retry_after) if retry_after else None
-        except ValueError:
-            asked = None  # an HTTP date: use our own pause
+        asked = self._asked_to_wait(retry_after)
         if count >= REFUSAL_LIMIT or (asked is not None and asked > LONGEST_WAIT):
             why = (
                 f"{host} refused {count} request(s) this run (last: HTTP {status})"
                 if count >= REFUSAL_LIMIT
                 else f"{host} asked us to stay away for {asked:.0f} s (HTTP {status})"
             )
+            self._leave_alone(host, max(asked or 0.0, REST if count >= REFUSAL_LIMIT else 0.0))
             raise StoreBlocked(f"{why}; stopping the run", url, status)
         return asked if asked is not None else REFUSAL_PAUSE * 2 ** (count - 1)
 
-    def _backoff(self, attempt: int, retry_after: str | None) -> float:
-        if retry_after:
-            try:
-                return min(float(retry_after), 120.0)
-            except ValueError:
-                pass
+    def _backoff(
+        self, url: str, attempt: int, status: int | None, retry_after: str | None
+    ) -> float:
+        asked = self._asked_to_wait(retry_after)
+        if asked is not None:
+            if asked > LONGEST_WAIT:
+                host = urlsplit(url).netloc
+                self._leave_alone(host, asked)
+                raise StoreBlocked(
+                    f"{host} asked us to stay away for {asked:.0f} s (HTTP {status}); stopping the run",
+                    url,
+                    status,
+                )
+            return asked
         return min(self.backoff_max, self.backoff_base * (2**attempt))
 
-    def _request(self, url: str, *, raise_for_status: bool = True) -> FetchResult:
+    def _request(
+        self,
+        url: str,
+        *,
+        raise_for_status: bool = True,
+        body: bytes | None = None,
+        refused: Callable[[Any], bool] | None = None,
+    ) -> FetchResult:
         last_problem = "unknown error"
         last_status: int | None = None
         for attempt in range(self.max_retries + 1):
@@ -284,17 +372,26 @@ class Fetcher:
                 raise StoreBlocked(f"the limit of {self.max_requests} requests is used up", url)
             self.requests_made += 1
             try:
-                response = self._client.get(url)
+                if body is None:
+                    response = self._client.get(url)
+                else:
+                    response = self._client.post(
+                        url,
+                        content=body,
+                        headers={"Content-Type": "application/json", "Accept": "application/json"},
+                    )
             except (httpx.TimeoutException, httpx.TransportError) as exc:
                 last_problem = f"{exc.__class__.__name__}: {exc}"
                 last_status = None
             else:
                 last_status = response.status_code
-                if response.status_code in REFUSED_STATUS and raise_for_status:
+                if last_status == 200 and refused is not None and _says(refused, response):
+                    last_status = 429
+                if last_status in REFUSED_STATUS and raise_for_status:
                     refusal_pause = self._refused(
-                        url, response.status_code, response.headers.get("retry-after")
+                        url, last_status, response.headers.get("retry-after")
                     )
-                if response.status_code not in RETRY_STATUS:
+                if last_status not in RETRY_STATUS:
                     if refusal_pause is not None:  # 403: this page is closed; the next one waits
                         self._hold_until[urlsplit(url).netloc] = self._clock() + refusal_pause
                     if raise_for_status and response.status_code >= 400:
@@ -308,14 +405,14 @@ class Fetcher:
                         encoding=response.encoding or "utf-8",
                         headers={k.lower(): v for k, v in response.headers.items()},
                     )
-                last_problem = f"HTTP {response.status_code}"
+                last_problem = f"HTTP {last_status}"
                 retry_after = response.headers.get("retry-after")
 
             if attempt < self.max_retries:
                 pause = (
                     refusal_pause
                     if refusal_pause is not None
-                    else self._backoff(attempt, retry_after)
+                    else self._backoff(url, attempt, last_status, retry_after)
                 )
                 event(
                     log,
@@ -382,3 +479,10 @@ class Fetcher:
             ),
             encoding="utf-8",
         )
+
+
+def _says(refused: Callable[[Any], bool], response: httpx.Response) -> bool:
+    try:
+        return refused(response.json())
+    except ValueError:
+        return False

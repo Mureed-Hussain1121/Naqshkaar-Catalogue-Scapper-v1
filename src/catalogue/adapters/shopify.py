@@ -42,6 +42,7 @@ _PRICE_TEXT = re.compile(r"current price\s*(?:rs\.?|pkr)?\s*([\d,\.]+)", re.I)
 _ORIGINAL_PRICE_TEXT = re.compile(r"original price\s*(?:rs\.?|pkr)?\s*([\d,\.]+)", re.I)
 _IMAGE_EXT = re.compile(r"\.(?:jpe?g|png|webp|avif)$", re.I)
 _DROP_QUERY = {"width", "height", "crop"}
+_NO_BRAND = {None, "Furniture"}  # what Habitt writes where a brand belongs
 _NO_VARIANT = "default title"  # what Shopify calls the only variant of a product without options
 
 
@@ -197,8 +198,38 @@ class ShopifyAdapter:
         """One record per colour and size. A page without variants gives exactly parse_product_page."""
         base = self.parse_product_page(html, url)
         product = self.product_json(html)
-        if product is None:
-            return [base]
+        return [base] if product is None else self.records(base, product, url)
+
+    def api_base(self, node: dict[str, Any], url: str) -> RawProduct:
+        """What parse_product_page gives, from the Storefront API's product (adapters/storefront.py)."""
+        section = clean_text(node.get("descriptionHtml"))
+        vendor = clean_title(node.get("vendor"))
+        title = clean_title(node.get("title"))
+        first = next(iter(node["variants"]["nodes"]), {})
+        stock = {True: "in stock", False: "out of stock"}.get(first.get("availableForSale"))
+        return RawProduct(
+            store_slug=self.store_slug,
+            source_url=url,
+            source_product_id=node["handle"],
+            title=title,
+            price_raw=(first.get("price") or {}).get("amount"),
+            original_price_raw=(first.get("compareAtPrice") or {}).get("amount"),
+            currency_raw=(first.get("price") or {}).get("currencyCode"),
+            description=self.description_from(section),
+            brand=self.config.default_brand if vendor in _NO_BRAND else vendor,
+            category_path=self._category_hints.get(url) or [],
+            spec_table=self.spec_table(section),
+            availability_raw=stock,
+            extra={
+                "sku": first.get("sku"),
+                "handle": node["handle"],
+                "read_from": "storefront_api",
+                "about_section_found": section is not None,
+            },
+        )
+
+    def records(self, base: RawProduct, product: dict[str, Any], url: str) -> list[RawProduct]:
+        """One record per colour and size, from the product as the store's own JSON describes it."""
         pictures = self._pictures(product, url)
         if pictures:
             base.image_urls = [p["url"] for p in pictures]

@@ -25,6 +25,11 @@ class Settings(BaseSettings):
     http_cache_enabled: bool = False
     http_cache_dir: Path = PROJECT_ROOT / ".cache" / "http"
 
+    # How Shopify stores are read: auto (the store's API when its config has one) | api | pages
+    scrape_source: str = "auto"
+    # One run per store at a time, and the pause between runs (core/gate.py). Shared by every copy of this project.
+    gate_dir: Path = Path.home() / ".naqshkaar-catalogue"
+
     # Location of the yaml configuration (stores, categories, defaults)
     config_dir: Path = PROJECT_ROOT / "config"
 

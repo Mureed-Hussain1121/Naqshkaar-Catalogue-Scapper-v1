@@ -260,3 +260,17 @@ class ScrapeRun(Base):
     products_failed: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     products_flagged: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     notes: Mapped[str | None] = mapped_column(Text)
+
+
+class ScrapeProgress(Base):
+    """Where an unfinished run of a store stopped (db/progress.py). Deleted when the run finishes."""
+
+    __tablename__ = "scrape_progress"
+
+    store_id: Mapped[int] = mapped_column(
+        ForeignKey("stores.id", ondelete="CASCADE"), primary_key=True
+    )
+    scope: Mapped[str] = mapped_column(Text, primary_key=True)
+    state: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -8,23 +8,37 @@ never gets the 2-seater's width.
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 
 from catalogue.cleaning.dimensions import _DIMENSION_KEY, AXES, parse_dimensions
 
 _WORDS = {"single": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7}
 _SEATS = re.compile(
-    r"(?<![\d.])(\d{1,2}|single|one|two|three|four|five|six|seven)\s*-?\s*seat(?:er|s)?\b", re.I
+    r"(?<![\d.])(\d{1,2}(?:\.\d{1,2})?|single|one|two|three|four|five|six|seven)\s*-?\s*seat(?:er|s)?\b",
+    re.I,
 )
 _BED = re.compile(r"\b(king|queen|double|single|twin|bunk)\b", re.I)
 _SIZE_WORD = re.compile(r"\b(small|medium|large|x{1,2}l|[1-9]\d?\s*doors?)\b", re.I)
+_DOORS = re.compile(r"\b[1-9]\s*-?\s*doors?\b", re.I)
 _MEASURED = re.compile(r"\d+(?:\.\d+)?(?:\s*[x×]\s*\d+(?:\.\d+)?)+", re.I)
 _COLOUR_OPTION = re.compile(r"colou?r|finish|shade", re.I)
+_SEVERAL_SEATS = re.compile(
+    r"\d(?:\.\d+)?(?:\s*-?\s*seater)?(?:\s*(?:/|&|,|and|or)\s*\d(?:\.\d+)?)+\s*-?\s*seater\b", re.I
+)
 _PARENS = re.compile(r"\s*\(([^()]*)\)")
 
 
-def seats(text: str | None) -> list[int]:
+def seats(text: str | None) -> list[int | Decimal]:
     """The seat counts a text names: '2 & 3 Seater' -> [3], 'Single Seater' -> [1], '3+2 Seater' -> [2]."""
-    return [int(m) if m.isdigit() else _WORDS[m.casefold()] for m in _SEATS.findall(text or "")]
+    return [_count(m) for m in _SEATS.findall(text or "")]
+
+
+def _count(word: str) -> int | Decimal:
+    """'3' -> 3, 'two' -> 2, '2.5' -> 2.5: a "2.5 seater" is a size of its own."""
+    if not word[0].isdigit():
+        return _WORDS[word.casefold()]
+    number = Decimal(word)
+    return int(number) if number == int(number) else number
 
 
 def bed_size(text: str | None) -> str | None:
@@ -72,6 +86,9 @@ def name(title: str | None, label: str | None) -> str | None:
         base = _PARENS.sub(
             lambda m: "" if seats(m.group(1)) or _BED.search(m.group(1)) else m.group(0), title
         ).strip()
+        named = seats(label)
+        if len(named) == 1:  # "Noirline 2.5/3 Seater Sofa" sold as "3-Seater"
+            base = _SEVERAL_SEATS.sub(f"{named[0]} Seater", base)
     extra = short_label(label, base)
     return f"{base} ({extra})" if extra else base
 
@@ -85,17 +102,33 @@ def size_not_named(sizes: dict[str, str], label: str | None) -> bool:
     return not any(mine & size_words(line) for line in lines)
 
 
+def _doors(text: str | None) -> set[str]:
+    return {re.sub(r"\D", "", m) for m in _DOORS.findall(text or "")}
+
+
+def own_doors(spec: dict[str, str], title: str | None) -> dict[str, str]:
+    """For a product without variants: "Linea 2 Door Wardrobe" does not take "3 Door Wardrobe Size"."""
+    wanted = _doors(title)
+    return {
+        k: v
+        for k, v in spec.items()
+        if not (wanted and _DIMENSION_KEY.search(k) and _doors(k) and not wanted & _doors(k))
+    }
+
+
 def own_sizes(spec: dict[str, str], title: str | None, label: str | None) -> dict[str, str]:
     """The spec table with only this variant's size lines.
 
     1. A size written in the variant's own label wins over the table.
-    2. Otherwise, when lines name a seat count or bed size, only those naming this variant's stay.
+    2. Otherwise, when lines name a seat count, bed size or number of doors, only those naming this
+       variant's stay.
     3. Lines that name no size stay as they are."""
     if label and set(parse_dimensions(label).axes) == set(AXES):
         rest = {k: v for k, v in spec.items() if not _DIMENSION_KEY.search(k)}
         return {"Dimensions": label, **rest}
     wanted_seats = (seats(label) or seats(title) or [None])[0]
     wanted_bed = bed_size(label) or bed_size(title)
+    wanted_doors = _doors(label) or _doors(title)
     kept: dict[str, str] = {}
     for key, value in spec.items():
         if _DIMENSION_KEY.search(key):
@@ -103,6 +136,8 @@ def own_sizes(spec: dict[str, str], title: str | None, label: str | None) -> dic
             if named_seats and wanted_seats not in named_seats:
                 continue
             if not named_seats and named_bed and wanted_bed and named_bed != wanted_bed:
+                continue
+            if wanted_doors and _doors(key) and not wanted_doors & _doors(key):
                 continue
         kept[key] = value
     return kept

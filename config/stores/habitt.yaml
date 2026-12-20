@@ -2,15 +2,19 @@
 slug: habitt
 name: Habitt
 base_url: https://habitt.com
-delay_seconds: 60.0                # between requests (robots.txt Crawl-delay wins if larger). On 2026-12-19 Habitt answered 429
-                                   # after four pages at 4 s, after five at 20 s and on the second at 60 s: ask Habitt before going on.
+delay_seconds: 60.0                # between product PAGES (the fallback for missing sizes; robots.txt Crawl-delay wins if
+                                   # larger). Habitt answers 429 to fast page reading: docs/recon_habitt.md.
+api:                               # Shopify's Storefront API, the main source; no token needed
+  version: "2026-10"               # supported until 2027-10
+  delay_seconds: 10                # between requests; each brings up to page_size products
+  page_size: 100
 # Read by a person before the first request; the scraper refuses to start without it.
 terms:
-  checked: 2026-12-19
-  automated_collection: not_mentioned
+  checked: 2026-12-20
+  automated_collection: allowed
   note: >
-    /policies/terms-of-service, /pages/terms-of-service-n (both a warranty statement) and
-    /pages/terms-amp-conditions-n say nothing about automated access. robots.txt allows /products/ and /collections/.
+    Permission to collect and show their products: confirmed by the owner, written copy to be filed. (Read on 2026-12-19:
+    none of their three terms pages mentions automated access; robots.txt allows /products/, /collections/ and /api/.)
 default_brand: Habitt              # used when a product page names no brand
 title_suffix: " - Habitt"          # removed from page titles ("Osborne Sofa - Habitt" -> "Osborne Sofa")
 max_pages: 30                      # safety cap on pagination per collection

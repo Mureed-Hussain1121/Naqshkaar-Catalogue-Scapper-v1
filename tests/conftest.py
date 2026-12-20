@@ -7,6 +7,7 @@ tests are skipped with a clear message instead of failing.
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
@@ -49,6 +50,16 @@ def _alembic_config(url: str) -> Config:
     return cfg
 
 
+@pytest.fixture(autouse=True)
+def _away_from_real_runs(tmp_path, monkeypatch):
+    """Tests take no real store's gate. The CLI tests below speak to a store made of pages."""
+    monkeypatch.setenv("GATE_DIR", str(tmp_path / "gate"))
+    monkeypatch.setenv("SCRAPE_SOURCE", "pages")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
 @pytest.fixture(scope="session")
 def test_url() -> str:
     return _test_url()
@@ -86,6 +97,21 @@ def db(engine):
 @pytest.fixture(scope="session")
 def config_dir() -> Path:
     return get_settings().config_dir
+
+
+@pytest.fixture
+def forbidden_config(tmp_path, config_dir) -> Path:
+    """The real configuration, but with a store whose terms forbid collecting (Interwood's did)."""
+    copy = tmp_path / "config"
+    shutil.copytree(config_dir, copy)
+    path = copy / "stores" / "interwood.yaml"
+    text_ = path.read_text(encoding="utf-8")
+    assert "automated_collection: allowed" in text_
+    path.write_text(
+        text_.replace("automated_collection: allowed", "automated_collection: forbidden"),
+        encoding="utf-8",
+    )
+    return copy
 
 
 @pytest.fixture

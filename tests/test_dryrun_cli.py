@@ -8,6 +8,7 @@ from catalogue import cli
 from catalogue.adapters.registry import get_adapter
 from catalogue.cleaning import CleaningContext
 from catalogue.cli import app
+from catalogue.config import get_settings
 from catalogue.core.dryrun import dry_run, summarize
 from habitt_site import FakeHabitt, make_fetcher
 
@@ -143,8 +144,10 @@ def test_save_fixture_reports_download_problems(fake_site, monkeypatch, tmp_path
 
 
 def test_save_fixture_asks_nothing_of_a_store_whose_terms_forbid_it(
-    fake_site, monkeypatch, tmp_path
+    fake_site, monkeypatch, tmp_path, forbidden_config
 ):
+    monkeypatch.setenv("CONFIG_DIR", str(forbidden_config))
+    get_settings.cache_clear()
     monkeypatch.setattr(cli, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(cli, "build_fetcher", lambda *a, **k: pytest.fail("a request was made"))
     for page, why in (

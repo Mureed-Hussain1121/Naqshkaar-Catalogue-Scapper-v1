@@ -1,12 +1,72 @@
-# Interwood (https://interwood.pk), a Shopify store. NOT COLLECTED: its terms of service forbid it.
-# docs/recon_interwood.md quotes them. The scraper refuses to start for this store, whatever the command.
+# Interwood (https://interwood.pk), a Shopify store.
 slug: interwood
 name: Interwood
 base_url: https://interwood.pk
+delay_seconds: 60.0                # between product PAGES (the fallback for missing sizes)
+api:                               # Shopify's Storefront API, the main source; no token needed
+  version: "2026-10"               # supported until 2027-10
+  delay_seconds: 10                # between requests; each brings up to page_size products
+  page_size: 100
 terms:
-  checked: 2026-12-19
-  automated_collection: forbidden
+  checked: 2026-12-20
+  automated_collection: allowed
   note: >
-    Section 12 forbids using the site or its content "to spam, phish, pharm, pretext, spider, crawl, or scrape".
-    Written permission from Interwood is needed first.
-collections: []
+    Permission to collect and show their products: confirmed by the owner, written copy to be filed. (Read on 2026-12-19:
+    section 12 of their terms forbids "to spider, crawl, or scrape" without it.)
+default_brand: Interwood
+# `category` is the name of OUR category for every product of that collection; a product in several takes the first, so
+# the particular ones stand before the general ones.
+collections:
+  - {url: https://interwood.pk/collections/l-shaped-sofa, category: L-Shaped Sofas}
+  - {url: https://interwood.pk/collections/l-shaped-sofa-bed, category: Sofa Cum Beds}
+  - {url: https://interwood.pk/collections/sofa-cum-bed, category: Sofa Cum Beds}
+  - {url: https://interwood.pk/collections/power, category: Armchairs}
+  - {url: https://interwood.pk/collections/manual, category: Armchairs}
+  - {url: https://interwood.pk/collections/power-lift, category: Armchairs}
+  - {url: https://interwood.pk/collections/gliders, category: Armchairs}
+  - {url: https://interwood.pk/collections/relax-chairs, category: Armchairs}
+  - {url: https://interwood.pk/collections/accent-chairs, category: Armchairs}
+  - {url: https://interwood.pk/collections/bedroom-chairs, category: Armchairs}
+  - {url: https://interwood.pk/collections/lounge-chairs, category: Armchairs}
+  - {url: https://interwood.pk/collections/sofas-all, category: Sofas}
+  - {url: https://interwood.pk/collections/coffee-tables, category: Coffee Tables}
+  - {url: https://interwood.pk/collections/center-table, category: Coffee Tables}
+  - {url: https://interwood.pk/collections/side-end-tables, category: Side Tables}
+  - {url: https://interwood.pk/collections/nested-tables, category: Side Tables}
+  - {url: https://interwood.pk/collections/tv-units, category: TV Units}
+  - {url: https://interwood.pk/collections/bookshelves, category: Bookshelves}
+  - {url: https://interwood.pk/collections/study-bookshelves, category: Bookshelves}
+  - {url: https://interwood.pk/collections/showcases, category: Display Cabinets}
+  - {url: https://interwood.pk/collections/shoe-racks, category: Shoe Racks}
+  - {url: https://interwood.pk/collections/king-size-beds, category: Beds}
+  - {url: https://interwood.pk/collections/queen-size-beds, category: Beds}
+  - {url: https://interwood.pk/collections/single-beds, category: Beds}
+  - {url: https://interwood.pk/collections/bunk-beds, category: Beds}
+  - {url: https://interwood.pk/collections/sliding-beds, category: Beds}
+  - {url: https://interwood.pk/collections/kids-single-beds, category: Beds}
+  - {url: https://interwood.pk/collections/bed-side-tables, category: Nightstands}
+  - {url: https://interwood.pk/collections/kids-bedside-tables, category: Nightstands}
+  - {url: https://interwood.pk/collections/dressing-tables, category: Dressers}
+  - {url: https://interwood.pk/collections/wardrobes, category: Wardrobes}
+  - {url: https://interwood.pk/collections/kids-wardrobe, category: Wardrobes}
+  - {url: https://interwood.pk/collections/beds, category: Beds}
+  - {url: https://interwood.pk/collections/dining-tables, category: Dining Tables}
+  - {url: https://interwood.pk/collections/4-persons-dining-tables, category: Dining Tables}
+  - {url: https://interwood.pk/collections/6-persons-dining-tables, category: Dining Tables}
+  - {url: https://interwood.pk/collections/8-persons-dining-tables, category: Dining Tables}
+  - {url: https://interwood.pk/collections/dining-chairs, category: Dining Chairs}
+  - {url: https://interwood.pk/collections/credenza, category: Sideboards}
+  - {url: https://interwood.pk/collections/study-tables, category: Desks}
+  - {url: https://interwood.pk/collections/computer-tables, category: Desks}
+  - {url: https://interwood.pk/collections/kids-study-tables, category: Desks}
+  - {url: https://interwood.pk/collections/manager-tables, category: Desks}
+  - {url: https://interwood.pk/collections/executive-tables, category: Desks}
+  - {url: https://interwood.pk/collections/ergonomic-study-chairs, category: Office Chairs}
+  - {url: https://interwood.pk/collections/study-chairs, category: Office Chairs}
+  - {url: https://interwood.pk/collections/kids-study-chairs, category: Office Chairs}
+  - {url: https://interwood.pk/collections/manager-chairs, category: Office Chairs}
+  - {url: https://interwood.pk/collections/executive-chairs, category: Office Chairs}
+  - {url: https://interwood.pk/collections/ceo-chairs, category: Office Chairs}
+  - {url: https://interwood.pk/collections/high-back-chairs, category: Office Chairs}
+  - {url: https://interwood.pk/collections/wall-mirrors, category: Mirrors}
+  - {url: https://interwood.pk/collections/accent-mirrors, category: Mirrors}

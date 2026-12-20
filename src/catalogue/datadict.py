@@ -31,6 +31,7 @@ TABLES: dict[str, str] = {
     "products": "The catalogue: one clean row per product, with its link to the retailer, its size in cm, and the slots the 3D pipeline fills.",
     "product_images": "Links to a product's pictures on the store's site, in order. Nothing is downloaded here; the 3D studio fetches the ones it needs.",
     "scrape_runs": "One row per scrape run: what was found, what changed and whether the run could be trusted.",
+    "scrape_progress": "Where an unfinished run stopped, so the next one goes on from there. Empty when nothing is unfinished.",
 }
 
 # table -> column -> (3D access, description)
@@ -41,6 +42,22 @@ DESCRIPTIONS: dict[str, dict[str, tuple[str, str]]] = {
         "name": ("", "Display name of the retailer."),
         "base_url": ("", "The store's web address."),
         "created_at": ("", "When the store was added."),
+    },
+    "scrape_progress": {
+        "store_id": ("", "The store being read."),
+        "scope": (
+            "",
+            "What the run reads: `all`, or `category:<name>`. A run continues only its own kind.",
+        ),
+        "state": (
+            "",
+            "The collections already read, the place in the current one, and the product pages seen.",
+        ),
+        "started_at": (
+            "",
+            "When the unfinished run began. After two days it is dropped and a run starts again.",
+        ),
+        "updated_at": ("", "When the place was last written down."),
     },
     "categories": {
         "id": ("R", "Internal id."),

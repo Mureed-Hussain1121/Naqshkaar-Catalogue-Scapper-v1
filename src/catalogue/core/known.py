@@ -18,6 +18,8 @@ from catalogue.db.models import RawProduct as RawProductRow
 from catalogue.db.session import session_scope
 from catalogue.schema import RawProduct
 
+AT_ONCE = 25
+
 
 class KnownProducts:
     """A store adapter whose discovery is our own database. It only reads: `run_scrape` switches off
@@ -29,6 +31,7 @@ class KnownProducts:
         self._adapter, self._engine = adapter, engine
         self.store_slug, self.config = adapter.store_slug, adapter.config
         self.discovery_warnings: list[str] = []
+        self.delay_seconds = getattr(adapter, "delay_seconds", None)
         self.gone = 0  # counted by run_scrape
 
     def pages(self) -> dict[str, list[str]]:
@@ -54,7 +57,14 @@ class KnownProducts:
 
     def discover_product_urls(self, fetcher: Fetcher, *, limit: int | None = None) -> Iterator[str]:
         self._paths = self.pages()
-        yield from list(self._paths)[:limit]
+        urls = list(self._paths)[:limit]
+        prefetch = getattr(self._adapter, "prefetch", None)
+        if prefetch is None:
+            yield from urls
+            return
+        for start in range(0, len(urls), AT_ONCE):  # an API gives many products in one answer
+            prefetch(urls[start : start + AT_ONCE], fetcher)
+            yield from urls[start : start + AT_ONCE]
 
     def extract(self, url: str, fetcher: Fetcher) -> RawProduct:
         return self.extract_all(url, fetcher)[0]
@@ -63,6 +73,35 @@ class KnownProducts:
         raws = self._adapter.extract_all(url, fetcher)
         for raw in raws:  # no category page was read: keep the category it was found in
             raw.category_path = self._paths.get(url) or raw.category_path
+        return raws
+
+
+class MissingSizes(KnownProducts):
+    """The fallback: read the page of each product whose size the API's text does not have.
+
+    Pages are what stores limit, so this is a run of its own, slow, and only for these products. What
+    the page says is kept: a later API run does not put the category's typical size back over it."""
+
+    def pages(self) -> dict[str, list[str]]:
+        everything = super().pages()
+        with session_scope(self._engine) as session:
+            rows = session.execute(
+                select(Product.source_url, Product.dimension_source, Product.attributes)
+                .join(Store, Store.id == Product.store_id)
+                .where(Store.slug == self.store_slug, Product.is_active.is_(True))
+            ).all()
+        missing = {
+            url.split("?", 1)[0]
+            for url, source, attributes in rows
+            if source in (None, "category_default")
+            and (attributes.get("extra") or {}).get("page_read") is None
+        }
+        return {page: path for page, path in everything.items() if page in missing}
+
+    def extract_all(self, url: str, fetcher: Fetcher) -> list[RawProduct]:
+        raws = super().extract_all(url, fetcher)
+        for raw in raws:
+            raw.extra["page_read"] = True
         return raws
 
 

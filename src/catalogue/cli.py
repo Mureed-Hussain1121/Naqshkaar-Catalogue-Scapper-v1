@@ -14,16 +14,18 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from catalogue import datadict, reports, sampling
 from catalogue import targets as target_list
-from catalogue.adapters.base import StoreConfigError, StoreNotAllowed
+from catalogue.adapters.base import StoreConfig, StoreConfigError, StoreNotAllowed
 from catalogue.adapters.registry import available_stores, get_adapter, store_of_url
+from catalogue.adapters.storefront import StorefrontAdapter
 from catalogue.cleaning import CleaningContext, RecordRejected, clean
 from catalogue.config import PROJECT_ROOT, get_settings
 from catalogue.core.dryrun import DryRunItem, dry_run, summarize
 from catalogue.core.fetcher import Fetcher, FetchError
-from catalogue.core.known import KnownProducts, ListedPages, read_page_list
+from catalogue.core.known import KnownProducts, ListedPages, MissingSizes, read_page_list
 from catalogue.core.logging import configure_logging
 from catalogue.core.runner import Outcome, reclean_store, run_scrape
 from catalogue.db import repository as repo
+from catalogue.db.progress import RunProgress
 from catalogue.db.repository import StoreNotFound
 from catalogue.db.session import get_engine, session_scope
 from catalogue.schema import RawProduct
@@ -52,6 +54,7 @@ def build_fetcher(
         user_agent=settings.user_agent,
         delay_seconds=settings.default_delay_seconds if delay is None else delay,
         max_requests=max_requests,
+        gate_dir=settings.gate_dir,
         cache_dir=settings.http_cache_dir if use_cache else None,
     )
 
@@ -211,6 +214,15 @@ def scrape(
     pages: Path = typer.Option(
         None, help="Only the product pages in this file: one '<url> <category>' per line."
     ),
+    missing_sizes: bool = typer.Option(
+        False,
+        "--missing-sizes",
+        help="Read the page of each saved product whose size the API does not give. Slow: use --limit.",
+    ),
+    reader: str = typer.Option(
+        None,
+        help="api (the store's Storefront API) or pages. Default: the API when the store has one.",
+    ),
     max_requests: int = typer.Option(
         None, help="End the run after this many requests to the store, robots.txt included."
     ),
@@ -227,10 +239,12 @@ def scrape(
 
     A real run needs --limit N, --take, --known, --pages or --all, so a typo can never start a huge scrape.
     Only a complete run (--all, no --category) may mark products that disappeared as inactive.
-    --known is the weekly run: it visits only the products we already have.
+    The weekly run is --all: through a store's API that is a few requests. A run that was cut short
+    goes on where it stopped when the same command is given again.
+    --known visits only the products we already have; --missing-sizes reads the few pages the API cannot replace.
     """
     settings = get_settings()
-    chosen = limit is not None or all_products or take or known or pages
+    chosen = limit is not None or all_products or take or known or pages or missing_sizes
     if not dry_run_flag and not chosen:
         typer.secho(
             "Add --limit N (try --limit 20), --take, --known, --pages or --all to start a real run.",
@@ -248,6 +262,8 @@ def scrape(
             adapter.take = _quotas(take, {c.category for c in adapter.config.collections})
         if known and (take or category or all_products):
             raise ValueError("--known visits the saved products; it takes only --limit")
+        if missing_sizes and (known or pages or take or category or all_products):
+            raise ValueError("--missing-sizes visits saved products; it takes only --limit")
         listed = None
         if pages:
             if known or take or category or all_products:
@@ -260,6 +276,17 @@ def scrape(
     except (KeyError, ValueError, OSError, SeedConfigError, StoreNotAllowed) as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
+    try:
+        use_api = _use_api(adapter.config, "pages" if missing_sizes else reader)
+    except ValueError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    if use_api:
+        scope = f"category:{category.strip().casefold()}" if category else "all"
+        progress = None if dry_run_flag else RunProgress(get_engine(), store, scope)
+        adapter = StorefrontAdapter(adapter, progress)
+    if missing_sizes:
+        adapter = MissingSizes(adapter, get_engine())
     if known:
         adapter = KnownProducts(adapter, get_engine())
     if listed:
@@ -294,6 +321,20 @@ def scrape(
         )
 
 
+def _use_api(config: StoreConfig, reader: str | None) -> bool:
+    wanted = reader or get_settings().scrape_source
+    if wanted not in ("auto", "api", "pages"):
+        raise ValueError(f"--reader is api or pages, not '{wanted}'")
+    if wanted == "api" and config.api is None:
+        raise ValueError(f"{config.name} has no `api` in config/stores/{config.slug}.yaml")
+    return wanted != "pages" and config.api is not None
+
+
+def _delay(adapter) -> float:
+    """Between requests: an API answer holds a hundred products, so its pause is its own."""
+    return getattr(adapter, "delay_seconds", None) or adapter.config.delay_seconds
+
+
 def _quotas(text: str, categories: set[str]) -> dict[str, int]:
     """'Sofas=9, Beds=8' -> {'Sofas': 9, 'Beds': 8}; every name must be one the store's config uses."""
     names = {c.casefold(): c for c in categories}
@@ -314,7 +355,7 @@ def _scrape_dry_run(
 ) -> None:
     items: list[DryRunItem] = []
     options = {} if max_requests is None else {"max_requests": max_requests}
-    with build_fetcher(delay=adapter.config.delay_seconds, cache=cache, **options) as fetcher:
+    with build_fetcher(delay=_delay(adapter), cache=cache, **options) as fetcher:
         for item in dry_run(adapter, fetcher, context, limit=limit):
             items.append(item)
             if not json_out:
@@ -371,12 +412,10 @@ def _scrape_real(
         if complete
         else (f"up to {limit} products" if limit else "selected collections")
     )
-    typer.echo(
-        f"Scraping {adapter.store_slug}: {scope}. Pages are fetched politely ({adapter.config.delay_seconds}s apart)."
-    )
+    typer.echo(f"Scraping {adapter.store_slug}: {scope}. Requests are {_delay(adapter):g} s apart.")
     try:
         options = {} if max_requests is None else {"max_requests": max_requests}
-        with build_fetcher(delay=adapter.config.delay_seconds, cache=cache, **options) as fetcher:
+        with build_fetcher(delay=_delay(adapter), cache=cache, **options) as fetcher:
             result = run_scrape(
                 engine=engine,
                 adapter=adapter,
@@ -406,6 +445,7 @@ def _scrape_real(
     )
     if st.model_refresh_flagged:
         typer.echo(f"{st.model_refresh_flagged} product(s) flagged for a 3D model refresh.")
+    typer.echo(f"Requests to the store: {fetcher.requests_made} (robots.txt included).")
     for note in result.notes:
         typer.secho(f"Note: {note}", fg=typer.colors.YELLOW)
     if getattr(adapter, "gone", 0):

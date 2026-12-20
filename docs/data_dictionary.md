@@ -101,6 +101,18 @@ Exactly what an adapter extracted from a page, before any cleaning. A new row is
 | `content_hash` | VARCHAR(64) | no |  |  |  | SHA-256 of the payload; used to detect that a page changed. |
 | `fetched_at` | TIMESTAMP WITH TIME ZONE | no | `now()` |  |  | When this version was last seen. |
 
+## `scrape_progress`
+
+Where an unfinished run stopped, so the next one goes on from there. Empty when nothing is unfinished.
+
+| Column | Type | Null | Default | Key | 3D | Description |
+|---|---|---|---|---|---|---|
+| `store_id` | INTEGER | no |  | PK, FK to stores.id |  | The store being read. |
+| `scope` | TEXT | no |  | PK |  | What the run reads: `all`, or `category:<name>`. A run continues only its own kind. |
+| `state` | JSONB | no |  |  |  | The collections already read, the place in the current one, and the product pages seen. |
+| `started_at` | TIMESTAMP WITH TIME ZONE | no | `now()` |  |  | When the unfinished run began. After two days it is dropped and a run starts again. |
+| `updated_at` | TIMESTAMP WITH TIME ZONE | no | `now()` |  |  | When the place was last written down. |
+
 ## `scrape_runs`
 
 One row per scrape run: what was found, what changed and whether the run could be trusted.

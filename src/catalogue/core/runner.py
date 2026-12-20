@@ -83,19 +83,21 @@ def judge_run(
     complete: bool,
     discovery_error: str | None,
     discovery_warnings: list[str] | None = None,
+    products_before: int = 0,
 ) -> tuple[str, list[str]]:
     """Decide whether a run can be trusted. Returns (status, notes)."""
     if discovery_error:
         return "failed", [f"discovery stopped: {discovery_error}"]
     notes: list[str] = list(discovery_warnings or [])
     found = max(stats.urls_found, stats.products)
-    if stats.urls_found == 0:
+    if stats.urls_found == 0 and not products_before:
         notes.append("no products found (layout change, wrong URLs or blocked?)")
-    elif stats.failed / found > FAILURE_RATE_LIMIT:
+    elif found and stats.failed / found > FAILURE_RATE_LIMIT:
         notes.append(
             f"{stats.failed} of {found} products failed (more than "
             f"{FAILURE_RATE_LIMIT:.0%}): the site layout may have changed"
         )
+    found += products_before  # read by the run this one continues
     if complete and active_before > 0 and found < DROP_RATIO_LIMIT * active_before:
         notes.append(f"found only {found} products but {active_before} are active in the database")
     return ("suspect" if notes else "success"), notes
@@ -167,8 +169,10 @@ def run_scrape(
             complete=complete,
             discovery_error=discovery_error,
             discovery_warnings=discovery_warnings,
+            products_before=getattr(adapter, "products_before", 0),
         )
         deactivated = 0
+        unread_pages |= getattr(adapter, "seen_before", set())  # dealt with by the run before
         if whole_store and status == "success":
             with session_scope(engine) as session:
                 deactivated = repo.mark_inactive(

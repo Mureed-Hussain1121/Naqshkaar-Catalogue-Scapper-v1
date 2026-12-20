@@ -7,9 +7,11 @@ from urllib.parse import urlsplit
 
 from catalogue.adapters.base import BaseAdapter, StoreConfig, StoreNotAllowed
 from catalogue.adapters.habitt import HabittAdapter
+from catalogue.adapters.interwood import InterwoodAdapter
 
 ADAPTERS: dict[str, type] = {
     "habitt": HabittAdapter,
+    "interwood": InterwoodAdapter,
 }
 
 

@@ -76,6 +76,9 @@ def parts_named(title: str, main: str | None) -> list[Part]:
             )
             for n in sorted(set(counts), reverse=True)
         ]
+        # "... & Honey Comb Coffee Table": a part is named that the pattern did not catch
+        if len(re.findall(rf"\b(?:{_PART})\b", title[plus.end() :], re.I)) != len(extras):
+            return []
         return _with_extras(sofas, extras, main)
     if not extras or main is None:
         return []
@@ -140,6 +143,47 @@ def components(
         if biggest is None or _volume(size) > _volume(biggest):
             biggest = size
     return (out, biggest) if out else (None, None)
+
+
+# What a size line can be for, by the words in its name. A bed's page also gives the matching dresser's size.
+_PIECES: dict[str, re.Pattern[str]] = {
+    "mattress": re.compile(r"mattress", re.I),
+    "nightstand": re.compile(r"bed\s*-?\s*side|night\s*stand|\bside\s*table", re.I),
+    "dresser": re.compile(r"\bdress(?:er|ing)", re.I),
+    "mirror": re.compile(r"mirror", re.I),
+    "wardrobe": re.compile(r"wardrobe|cupboard", re.I),
+    "stool": re.compile(r"stool|ottoman|pouf|bench", re.I),
+    "chair": re.compile(r"chair", re.I),
+    "bed": re.compile(r"\bbed\b(?!\s*-?\s*side)", re.I),
+    "sofa": re.compile(r"sofa|seater|chaise", re.I),
+    "table": re.compile(r"(?<!side )(?<!dressing )\btable|desk", re.I),
+}
+_FAMILY = {"coffee_table": "table", "dining_table": "table", "desk": "table", "chest": "dresser"}
+_FAMILY |= {"side_table": "nightstand", "armchair": "chair", "study_chair": "chair"}
+
+
+def pieces_in(text: str | None) -> set[str]:
+    return {name for name, words in _PIECES.items() if words.search(text or "")}
+
+
+def only_its_own(spec: dict[str, str], slug: str | None) -> dict[str, str]:
+    """The spec table without the size lines of OTHER pieces ("Dresser Size" on a bed's page). They
+    go only when a line for this piece, or one that names no piece, is there."""
+    mine = _FAMILY.get(slug or "", (slug or "").split("_")[0])
+    sizes = {k: pieces_in(k) for k in spec if _DIMENSION_KEY.search(k)}
+    own = {k for k, named in sizes.items() if mine in named}
+    keep = own or {k for k, named in sizes.items() if not named}
+    if mine not in _PIECES or not keep:
+        return spec
+    return {k: v for k, v in spec.items() if k not in sizes or k in keep or not sizes[k]}
+
+
+def sold_alone(label: str | None, spec: dict[str, str]) -> bool:
+    """ "Romano Sofa Set" sold as "2 Seater" is the two-seater, when the page gives that one's size."""
+    named = seats(label)
+    if len(named) != 1 or _PLUS.search(label or "") or _SET.search(label or ""):
+        return False
+    return any(seats(k) == named for k in spec if _DIMENSION_KEY.search(k))
 
 
 def _volume(size: dict[str, Decimal]) -> Decimal:

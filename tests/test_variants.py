@@ -360,9 +360,9 @@ def test_one_piece_of_furniture_is_not_a_set(title):
 # ---------------------------------------------------------------- permission
 
 
-def test_a_store_whose_terms_forbid_it_is_refused_before_any_request(config_dir):
+def test_a_store_whose_terms_forbid_it_is_refused_before_any_request(forbidden_config):
     with pytest.raises(StoreNotAllowed, match="forbid automated collection"):
-        get_adapter("interwood", config_dir)
+        get_adapter("interwood", forbidden_config)
 
 
 def test_a_store_whose_terms_nobody_read_is_refused(tmp_path):

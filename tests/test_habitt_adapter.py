@@ -56,7 +56,7 @@ def test_only_category_filters_case_insensitively(config):
 
 
 def test_registry(config_dir):
-    assert available_stores() == ["habitt"]
+    assert available_stores() == ["habitt", "interwood"]
     assert isinstance(get_adapter("habitt", config_dir), HabittAdapter)
     with pytest.raises(KeyError, match="Unknown store"):
         get_adapter("nope", config_dir)

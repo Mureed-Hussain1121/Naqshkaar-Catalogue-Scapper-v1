@@ -191,7 +191,7 @@ def clean(
     # ---- dimensions ----
     parts = None
     dims = None
-    if sets.is_set(title):
+    if sets.is_set(title) and not sets.sold_alone(label, spec):
         own = variants.own_sizes(spec, None, label) if variants.size_words(label) else spec
         parts, biggest = sets.components(title or "", info.slug if info else None, own)
         if parts and biggest:
@@ -202,7 +202,10 @@ def clean(
         else:
             reasons.append(sets.R_PARTS_MISSING)
     if dims is None:
-        own = variants.own_sizes(spec, base_title, label) if label else spec
+        own = sets.only_its_own(spec, info.slug if info else None)
+        own = (
+            variants.own_sizes(own, base_title, label) if label else variants.own_doors(own, title)
+        )
         dims = resolve_dimensions(
             spec_table=own,
             # another size's line was taken out of the table; the description still has it

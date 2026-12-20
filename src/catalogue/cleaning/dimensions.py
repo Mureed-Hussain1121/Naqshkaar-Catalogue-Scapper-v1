@@ -85,6 +85,8 @@ _C_RE = re.compile(
     rf"(?:{_SEP}(?P<n3>{_NUM})\s*(?P<u3>{_UNIT})?)?(?!\d)",
     re.I,
 )
+# "74.5 W | 83 D | 35 H" and, typed as a letter, "40 D I 35 H": the bar stands for "x"
+_AXIS_BAR = re.compile(r"(?<=[WDHLwdhl])[ \t]*[|Il][ \t]*(?=\d)")
 _HINT_RE = re.compile(
     r"[\(\[]?\s*(?<![a-z])(?P<h>[lwdh](?:\s*[x×*/]\s*[lwdh]){1,2})(?![a-z])\s*[\)\]]?", re.I
 )
@@ -308,7 +310,9 @@ def _axes_from_labels(by_label: dict[str, AxisValue], reasons: list[str]) -> dic
     axes: dict[str, AxisValue] = {}
     if length is not None:  # Length is the long horizontal side -> our width_cm
         if width is not None and depth is None:
-            axes["width"], axes["depth"] = length, width
+            # "32 W x 28.5 L": the side called length is the short one, so it runs front to back
+            longer, shorter = (length, width) if length.cm >= width.cm else (width, length)
+            axes["width"], axes["depth"] = longer, shorter
         elif depth is not None and width is None:
             axes["width"], axes["depth"] = length, depth
         elif width is not None and depth is not None:
@@ -382,7 +386,7 @@ def parse_dimensions(text: str | None, *, placement_type: str | None = None) -> 
     result = ParsedDimensions()
     if not text:
         return result
-    text = _drop_ignored_clauses(text)
+    text = _drop_ignored_clauses(_AXIS_BAR.sub(" x ", text))
     hint = _unit_hint(text)
 
     positional = _find_positional(text, hint)
