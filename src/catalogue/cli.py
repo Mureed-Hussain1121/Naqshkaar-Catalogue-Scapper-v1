@@ -28,6 +28,7 @@ from catalogue.db import repository as repo
 from catalogue.db.progress import RunProgress
 from catalogue.db.repository import StoreNotFound
 from catalogue.db.session import get_engine, session_scope
+from catalogue.importing import DumpError, merge, restored
 from catalogue.schema import RawProduct
 from catalogue.seed import SeedConfigError, count_rows, run_seed
 
@@ -801,6 +802,69 @@ def save_fixture(
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(result.content)
     typer.echo(f"Saved {len(result.content):,} bytes to {target}")
+
+
+@app.command("import-dump")
+def import_dump(
+    path: Path = typer.Argument(
+        ..., exists=True, dir_okay=False, help="A teammate's pg_dump file (-Fc, tar or plain SQL)"
+    ),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Only count what would be taken."),
+    keep: bool = typer.Option(False, "--keep", help="Leave the restored copy for a look."),
+    links: Path = typer.Option(
+        Path("reports"), help="Folder for the lists of product links that came without a record."
+    ),
+) -> None:
+    """Take the raw records and product links of a teammate's database dump.
+
+    The dump is restored into a database of its own, never into ours. A product we read at the same
+    time or later is left as it is. No store is contacted.
+    """
+    settings = get_settings()
+    try:
+        with restored(path, settings.database_url, keep=keep) as url:
+            source = get_engine(url)
+            try:
+                typer.echo(f"Restored apart, as {source.url.database}" + (" (kept)" if keep else ""))
+                result = merge(
+                    source,
+                    get_engine(),
+                    settings.config_dir,
+                    max_images=settings.max_images_per_product,
+                    dry_run=dry_run,
+                )
+            finally:
+                source.dispose()
+    except (DumpError, StoreNotFound, SeedConfigError) as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except SQLAlchemyError as exc:
+        typer.secho(f"Database error: {str(exc).splitlines()[0]}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    for note in result.notes:
+        typer.secho(note, fg=typer.colors.YELLOW)
+    c = result.counts
+    if dry_run:
+        typer.echo(f"Would take {c['would_import']} of {c['records']} record(s).")
+    else:
+        typer.echo(
+            f"{c['records']} record(s): {c['new']} new, {c['updated']} updated, "
+            f"{c['unchanged']} unchanged, {c['rejected']} rejected."
+        )
+    typer.echo(
+        f"Left as they are: {c['ours_is_newer']} where ours is newer, {c['unusable']} unusable, "
+        f"{c['other_store']} of other stores."
+    )
+    for slug, lines in result.links.items():
+        links.mkdir(parents=True, exist_ok=True)
+        target = links / f"import_links_{slug}.txt"
+        target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        typer.echo(
+            f"{len(lines)} product link(s) without a usable record: {target}\n"
+            f"  python -m catalogue.cli scrape {slug} --pages {target}"
+        )
+    if c["new"]:
+        typer.echo("The next full run switches off what the store no longer sells.")
 
 
 if __name__ == "__main__":

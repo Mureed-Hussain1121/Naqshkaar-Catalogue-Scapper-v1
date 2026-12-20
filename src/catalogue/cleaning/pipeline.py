@@ -213,6 +213,7 @@ def clean(
             title=title,
             default=info.default_dims if info else None,
             placement_type=info.placement_type if info else None,
+            lies_lengthwise=bool(info and info.slug.startswith("bed")),
         )
         if (
             raw.extra.get("sizes_differ")

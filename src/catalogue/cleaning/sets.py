@@ -130,7 +130,8 @@ def components(
             others = [p for p in parts if p is not part and p.key.search(key)]
             if not part.key.search(key) or (others and part is parts[0]):
                 continue
-            axes = parse_dimensions(f"{key}: {value}").axes
+            lengthwise = (part.category or "").startswith("bed")
+            axes = parse_dimensions(f"{key}: {value}", lies_lengthwise=lengthwise).axes
             if set(axes) == set(AXES) and not any(v.assumed for v in axes.values()):
                 size = {a: axes[a].cm.quantize(Decimal("0.1")) for a in AXES}
                 break

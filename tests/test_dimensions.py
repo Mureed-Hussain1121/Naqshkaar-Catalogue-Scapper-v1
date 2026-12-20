@@ -329,3 +329,32 @@ def test_wall_item_pair_uses_width_and_height():
 def test_results_are_rounded_to_one_decimal():
     r = resolve(spec_table={"Dimensions": "78.74 x 35.43 x 31.5 in"})
     assert r.width_cm == D("200.0") and r.depth_cm == D("90.0")
+
+
+def test_a_beds_length_runs_away_from_the_wall_and_a_sofas_along_it():
+    text = "43.2 W × 79.2 L × 34.8 H inches"
+    assert axes(text, lies_lengthwise=True) == pytest.approx(
+        {"width": 109.728, "depth": 201.168, "height": 88.392}
+    )
+    assert axes(text)["width"] == pytest.approx(201.168)
+    stated = axes("78 L x 72 W x 81 D x 40 H inches", lies_lengthwise=True)
+    assert stated["depth"] == pytest.approx(81 * 2.54)  # a stated depth is the depth
+
+
+def test_the_seats_height_is_not_the_sofas_and_overall_is_only_a_word():
+    for text in (
+        "47 L × 28 W × 28 Seat H × 34 Overall H Inches",
+        "47 L × 28 W × 28 inches Seat Height × 34 inches Overall Height",
+        "47 L × 28 W × 34 H × 18.5 Seat H Inches",
+    ):
+        assert axes(text) == pytest.approx({"width": 119.38, "depth": 71.12, "height": 86.36})
+    assert axes("18.5 Seat H Inches") == {}
+
+
+def test_a_remark_in_brackets_and_dia_after_the_number_are_read():
+    assert axes("120 L × 62 W (Day Bed) × 31 H Inches") == pytest.approx(
+        {"width": 304.8, "depth": 157.48, "height": 78.74}
+    )
+    assert axes("47 Dia × 19 H Inches") == pytest.approx(
+        {"width": 119.38, "depth": 119.38, "height": 48.26}
+    )

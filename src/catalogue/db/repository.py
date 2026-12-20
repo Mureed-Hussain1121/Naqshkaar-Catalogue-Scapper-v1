@@ -133,9 +133,13 @@ def content_hash(raw: RawProduct) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def save_raw(session: Session, store_id: int, raw: RawProduct) -> bool:
+def save_raw(
+    session: Session, store_id: int, raw: RawProduct, *, fetched_at: datetime | None = None
+) -> bool:
     """Store the raw record. A new row is added only when its content changed since the last
-    saved version; otherwise just `fetched_at` is refreshed. Returns True if a row was added."""
+    saved version; otherwise just `fetched_at` is refreshed. Returns True if a row was added.
+    `fetched_at`: when it was read, if not now (a record from a teammate's dump)."""
+    fetched_at = fetched_at or datetime.now(UTC)
     source_id = raw.source_product_id or stable_id_from_url(raw.source_url)
     digest = content_hash(raw)
     latest = session.scalar(
@@ -145,7 +149,7 @@ def save_raw(session: Session, store_id: int, raw: RawProduct) -> bool:
         .limit(1)
     )
     if latest is not None and latest.content_hash == digest:
-        latest.fetched_at = datetime.now(UTC)
+        latest.fetched_at = fetched_at
         return False
     session.add(
         RawProductRow(
@@ -154,6 +158,7 @@ def save_raw(session: Session, store_id: int, raw: RawProduct) -> bool:
             source_url=raw.source_url,
             payload=raw.model_dump(mode="json"),
             content_hash=digest,
+            fetched_at=fetched_at,
         )
     )
     return True

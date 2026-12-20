@@ -61,7 +61,7 @@ _UNIT = (
     r"in(?![a-z])(?!\s+(?!x\b)[a-z])|m(?![a-z])|\"|″|”|'|′|’)"
 )
 _LABEL = r"width|depth|height|length|diameter|dia\.?|wide|deep|high|long|ht|w|d|h|l|ø|⌀"
-_LABEL_B = r"width|depth|height|length|diameter|wide|deep|high|long|w|d|h|l"
+_LABEL_B = r"width|depth|height|length|diameter|dia|wide|deep|high|long|w|d|h|l"
 _RANGE_TAIL = rf"(?:\s*(?:-|–|—|to)\s*(?P<num2>{_NUM}))?"
 _NOT_WEIGHT = r"(?!\d)(?!\s*(?:kgs?|lbs?|oz|watts?|volts?|hz|kw|mah|litres?|liters?|ltr)\b)"
 _SEP = r"\s*(?:x|×|✕|\*|by)\s*"
@@ -87,6 +87,18 @@ _C_RE = re.compile(
 )
 # "74.5 W | 83 D | 35 H" and, typed as a letter, "40 D I 35 H": the bar stands for "x"
 _AXIS_BAR = re.compile(r"(?<=[WDHLwdhl])[ \t]*[|Il][ \t]*(?=\d)")
+# "28 W x 28 Seat H x 34 Overall H": the seat's height is not the sofa's, "overall" is only a word
+_PART_AXIS = re.compile(
+    rf"(?:[ \t]*[x×][ \t]*)?(?<![\d.,]){_NUM}[ \t]*(?:{_UNIT})?[ \t]*"
+    r"(?:seat|seating|arm|back|leg)[ \t]*(?:height|h|w|d)(?![a-z])(?![ \t]*[:=])",
+    re.I,
+)
+_OVERALL = re.compile(
+    rf"(?<=\d)([ \t]*(?:{_UNIT})?[ \t]*)(?:overall|total)[ \t]+(?=(?:{_LABEL_B})\b)(?!\w+[ \t]*[:=])",
+    re.I,
+)
+# "62 W (Day Bed) x 31 H": a remark between an axis and the next number
+_REMARK = re.compile(r"(?<=\b[WDHL])[ \t]*\([a-z][a-z \t]*\)(?=[ \t]*[x×][ \t]*\d)", re.I)
 _HINT_RE = re.compile(
     r"[\(\[]?\s*(?<![a-z])(?P<h>[lwdh](?:\s*[x×*/]\s*[lwdh]){1,2})(?![a-z])\s*[\)\]]?", re.I
 )
@@ -300,7 +312,9 @@ def _axis_value(value: Decimal, unit: str | None, hint: str | None) -> AxisValue
     return AxisValue(value, assumed=True)
 
 
-def _axes_from_labels(by_label: dict[str, AxisValue], reasons: list[str]) -> dict[str, AxisValue]:
+def _axes_from_labels(
+    by_label: dict[str, AxisValue], reasons: list[str], *, lies_lengthwise: bool = False
+) -> dict[str, AxisValue]:
     width, depth = by_label.get("width"), by_label.get("depth")
     height, length, diameter = (
         by_label.get("height"),
@@ -309,7 +323,9 @@ def _axes_from_labels(by_label: dict[str, AxisValue], reasons: list[str]) -> dic
     )
     axes: dict[str, AxisValue] = {}
     if length is not None:  # Length is the long horizontal side -> our width_cm
-        if width is not None and depth is None:
+        if width is not None and depth is None and lies_lengthwise:
+            axes["width"], axes["depth"] = width, length  # a bed's length runs away from the wall
+        elif width is not None and depth is None:
             # "32 W x 28.5 L": the side called length is the short one, so it runs front to back
             longer, shorter = (length, width) if length.cm >= width.cm else (width, length)
             axes["width"], axes["depth"] = longer, shorter
@@ -364,12 +380,18 @@ def _find_positional(text: str, hint: str | None) -> list[_Positional]:
 
 
 def _axes_from_positional(
-    pos: _Positional, placement_type: str | None, reasons: list[str]
+    pos: _Positional,
+    placement_type: str | None,
+    reasons: list[str],
+    *,
+    lies_lengthwise: bool = False,
 ) -> dict[str, AxisValue]:
     if pos.letters:
         names = {"l": "length", "w": "width", "d": "depth", "h": "height"}
         return _axes_from_labels(
-            {names[ch]: v for ch, v in zip(pos.letters, pos.values, strict=True)}, reasons
+            {names[ch]: v for ch, v in zip(pos.letters, pos.values, strict=True)},
+            reasons,
+            lies_lengthwise=lies_lengthwise,
         )
     if len(pos.values) == 3:
         return dict(zip(AXES, pos.values, strict=True))
@@ -381,11 +403,15 @@ def _axes_from_positional(
 # ---------- public: parse one piece of text ----------
 
 
-def parse_dimensions(text: str | None, *, placement_type: str | None = None) -> ParsedDimensions:
-    """Find dimensions in one text. Values are in cm; unit-less values are marked `assumed`."""
+def parse_dimensions(
+    text: str | None, *, placement_type: str | None = None, lies_lengthwise: bool = False
+) -> ParsedDimensions:
+    """Find dimensions in one text. Values are in cm; unit-less values are marked `assumed`.
+    `lies_lengthwise`: for a bed, "length" is front to back, not the long side along the wall."""
     result = ParsedDimensions()
     if not text:
         return result
+    text = _REMARK.sub("", _OVERALL.sub(r"\1", _PART_AXIS.sub("", text)))
     text = _drop_ignored_clauses(_AXIS_BAR.sub(" x ", text))
     hint = _unit_hint(text)
 
@@ -407,7 +433,9 @@ def parse_dimensions(text: str | None, *, placement_type: str | None = None) -> 
         by_label[m.label] = value
         if m.ranged:
             _add(result.reasons, R_RANGE_VALUE)
-    labelled_axes = _axes_from_labels(by_label, result.reasons)
+    labelled_axes = _axes_from_labels(
+        by_label, result.reasons, lies_lengthwise=lies_lengthwise
+    )
 
     if len(labelled_axes) >= 2 or not positional:
         result.axes = labelled_axes
@@ -415,7 +443,9 @@ def parse_dimensions(text: str | None, *, placement_type: str | None = None) -> 
         first = positional[0]
         if any(p.values != first.values for p in positional[1:]):
             _add(result.reasons, R_MULTIPLE_SETS)
-        axes = _axes_from_positional(first, placement_type, result.reasons)
+        axes = _axes_from_positional(
+            first, placement_type, result.reasons, lies_lengthwise=lies_lengthwise
+        )
         for axis, value in labelled_axes.items():
             if axis in axes and abs(axes[axis].cm - value.cm) > Decimal(1):
                 _add(result.reasons, R_CONFLICT)
@@ -515,6 +545,7 @@ def resolve_dimensions(
     title: str | None,
     default: Default | None,
     placement_type: str | None = None,
+    lies_lengthwise: bool = False,
 ) -> DimensionResult:
     """Combine spec table -> description -> title, then fall back to the category default."""
     reasons: list[str] = []
@@ -529,7 +560,9 @@ def resolve_dimensions(
     for source, text in sources:
         if len(found) == len(AXES) or not text.strip():
             continue
-        parsed = parse_dimensions(text, placement_type=placement_type)
+        parsed = parse_dimensions(
+            text, placement_type=placement_type, lies_lengthwise=lies_lengthwise
+        )
         axes, guess_reasons = apply_unit_guess(parsed.axes, default)
         new_axes = {a: v for a, v in axes.items() if a not in found}
         if not new_axes:
