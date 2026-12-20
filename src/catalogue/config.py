@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     # Scraper behaviour
     user_agent: str = "Naqshkaar-Catalogue-Bot/1.0 (student project; obeys robots.txt)"
     default_delay_seconds: float = 3.0
-    max_images_per_product: int = 6
+    max_images_per_product: int = 20  # every picture is judged for the 3D model
     http_cache_enabled: bool = False
     http_cache_dir: Path = PROJECT_ROOT / ".cache" / "http"
 

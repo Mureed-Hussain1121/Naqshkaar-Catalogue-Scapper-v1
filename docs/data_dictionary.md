@@ -157,6 +157,7 @@ Links to a product's pictures on the store's site, in order. Nothing is download
 | `is_primary` | BOOLEAN | no | `false` |  | R | True for the main picture (position 0). Exactly one per product. |
 | `width_px` | INTEGER | yes |  |  | R | Width at the store's full resolution, when the store says. |
 | `height_px` | INTEGER | yes |  |  | R | Height at the store's full resolution, when the store says. |
+| `ai_mark` | VARCHAR(10) | yes |  |  | R | `named`: the file name says an AI made it. `probable`: its exact size does (1254 x 1254 ...). Never chosen by itself. |
 | `created_at` | TIMESTAMP WITH TIME ZONE | no | `now()` |  |  | When the row was created. |
 
 ## Allowed values

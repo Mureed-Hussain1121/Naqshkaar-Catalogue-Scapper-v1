@@ -38,6 +38,7 @@ from catalogue.db.models import (
     Store,
 )
 from catalogue.db.models import RawProduct as RawProductRow
+from catalogue.pictures import ai_mark
 from catalogue.schema import CleanProduct, RawProduct
 
 # Columns the scraper writes. model3d_url, model_status and needs_model_refresh are deliberately
@@ -469,12 +470,14 @@ def sync_images(
                     is_primary=position == 0,
                     width_px=width,
                     height_px=height,
+                    ai_mark=ai_mark(url, width, height),
                 )
             )
             result.added += 1
         else:
             if width and height:
                 row.width_px, row.height_px = width, height
+            row.ai_mark = ai_mark(url, row.width_px, row.height_px)
             row.position = position
             row.is_primary = position == 0
     session.flush()

@@ -29,6 +29,8 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
+from catalogue.pictures import AI_MARKS
+
 NAMING_CONVENTION = {
     "ix": "ix_%(table_name)s_%(column_0_N_name)s",
     "uq": "uq_%(table_name)s_%(column_0_N_name)s",
@@ -221,6 +223,7 @@ class ProductImage(Base):
     __tablename__ = "product_images"
     __table_args__ = (
         UniqueConstraint("product_id", "source_url_hash"),
+        CheckConstraint(_in("ai_mark", AI_MARKS), name="ai_mark"),
         Index(
             "uq_product_images_one_primary",
             "product_id",
@@ -239,6 +242,9 @@ class ProductImage(Base):
     is_primary: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     width_px: Mapped[int | None] = mapped_column(Integer)  # the store's full resolution
     height_px: Mapped[int | None] = mapped_column(Integer)
+    ai_mark: Mapped[str | None] = mapped_column(
+        String(10)
+    )  # named | probable (catalogue/pictures.py)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     product: Mapped[Product] = relationship(back_populates="images")

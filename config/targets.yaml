@@ -1,10 +1,13 @@
-# The first 60 products to make 3D models for. `catalogue targets` picks them; it never lowers the bar
-# to reach a number. A group takes its products from its categories, the best pictures first.
-minimum_picture_px: 1000   # shortest side of the main picture at the store's full resolution
+# The first 60 products to make 3D models for. `catalogue targets` offers candidates, `count` + `extra` for each
+# group; the 3D dashboard looks at their pictures and makes the final list of `count`. Neither lowers the bar to
+# reach a number. Sets of several pieces are left out: their size is only the main piece's.
+minimum_picture_px: 1000   # shortest side of the best REAL picture that shows only this colour or size
 per_line: 2                # at most this many colours or sizes of one product
+extra: 10                  # candidates offered beyond the number wanted, spread over the prices
 groups:
   - {name: Sofas, count: 10, categories: [sofa, sofa_set_l_corner, sofa_cum_bed]}
-  - {name: Beds, count: 10, categories: [bed_king, bed_double, bed_single, bed, bed_bunk]}
+  - {name: Beds, count: 10, categories: [bed_king, bed_double, bed_single, bed, bed_bunk],
+     at_least: {count: 3, other_than: [bed_king]}}
   - {name: Wardrobes, count: 8, categories: [wardrobe, wardrobe_wooden]}
   - {name: "Side, coffee and bedside tables", count: 10, categories: [coffee_table, side_table, nightstand]}
   - {name: Chairs, count: 8, categories: [armchair, chair, study_chair]}

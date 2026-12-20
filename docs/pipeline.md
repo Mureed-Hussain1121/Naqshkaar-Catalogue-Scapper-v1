@@ -108,13 +108,26 @@ Start with a recon of the store (robots.txt, how pages are built, where dimensio
 Prices, stock and sometimes sizes change. Once a week, read every configured category of every store. New products come in, and products the
 store no longer sells are switched off:
 
-**Windows:** `powershell -ExecutionPolicy Bypass -File scripts\weekly.ps1` (it also writes `targets.txt` for the dashboard).
-**Linux / macOS:** `.venv/bin/python -m catalogue.cli scrape habitt --all`, the same for `interwood`, then `targets --ids targets.txt`
+**Windows:** `powershell -ExecutionPolicy Bypass -File scripts\weekly.ps1` (it also writes `candidates.json` for the dashboard).
+**Linux / macOS:** `.venv/bin/python -m catalogue.cli scrape habitt --all`, the same for `interwood`, then `targets --candidates candidates.json`
 
 About 75 requests and 15 minutes for both stores. A store that refuses three times ends its run; run it again the next day, never faster.
 
 Some descriptions have no size while the product's page may. `scrape habitt --missing-sizes --limit 3` reads a few of those
 pages, one a minute; Habitt refuses soon (section 7). Setting the size by hand (`set-dimensions`) is quicker.
+
+### Candidates for the 3D models
+
+`targets --candidates candidates.json` offers `count` + 10 products for each group of `config/targets.yaml`, spread over the prices. The
+dashboard (`choose`) looks at their pictures and makes the final list. The scraper already leaves out:
+
+- a product without one **real** picture of at least 1,000 px: `picture_too_small`, or `picture_only_ai` when only AI pictures are that large.
+  The best usable picture counts, not the main one. The bar is never lowered.
+- a picture that another colour or size of the line shows too, when it has no other: `picture_shared`.
+- a set of several pieces: `set_of_several_pieces`. Its picture shows all of them, its size is the main piece's.
+
+`product_images.ai_mark` is `named` when the file name says it ("ChatGPT_Image_..."), `probable` when the exact size does (1254 x 1254 is one that
+ChatGPT makes and nothing else does). Pictures are only marked, never changed.
 
 ### A teammate's database
 

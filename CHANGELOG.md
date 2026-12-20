@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.0
+
+**Pictures are judged by the best usable one, not the main one.** AI pictures are marked (`product_images.ai_mark`, migration 0007) and never count.
+A picture two colours or sizes share does not count for either. Up to 20 pictures per product are kept, not 6: change `MAX_IMAGES_PER_PRODUCT` in an older `.env`.
+
+**`targets` offers candidates** (`--candidates`): `count` + 10 per group, spread over the prices, without sets of several pieces. The dashboard makes the
+final list after looking at the pictures.
+
 ## 2.1.0
 
 **Products come from Shopify's Storefront API**, up to 100 per request, instead of one page at a time. Same products, same ids. Product pages are

@@ -184,6 +184,10 @@ DESCRIPTIONS: dict[str, dict[str, tuple[str, str]]] = {
         "is_primary": ("R", "True for the main picture (position 0). Exactly one per product."),
         "width_px": ("R", "Width at the store's full resolution, when the store says."),
         "height_px": ("R", "Height at the store's full resolution, when the store says."),
+        "ai_mark": (
+            "R",
+            "`named`: the file name says an AI made it. `probable`: its exact size does (1254 x 1254 ...). Never chosen by itself.",
+        ),
         "created_at": ("", "When the row was created."),
     },
     "scrape_runs": {

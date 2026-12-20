@@ -14,6 +14,7 @@ from typing import Any
 from catalogue.cleaning.validate import MISSING_DESCRIPTION
 from catalogue.config import PROJECT_ROOT
 from catalogue.db.models import Product
+from catalogue.pictures import best
 
 CONTRACT_DIR = PROJECT_ROOT / "contract" / "catalogue-product" / "v1"
 
@@ -56,9 +57,14 @@ def facts(product: Product, store_name: str, category_slug: str | None) -> dict[
 
 
 def blocking_reasons(
-    product: Product, *, category_published: bool, minimum_picture_px: int = 0
+    product: Product,
+    *,
+    category_published: bool,
+    minimum_picture_px: int = 0,
+    shared_pictures: frozenset[str] = frozenset(),
 ) -> list[str]:
-    """Why this product may not be modelled and published now. Empty: it may."""
+    """Why this product may not be modelled and published now. Empty: it may. `minimum_picture_px` is for
+    the best real picture, not for the first one; `shared_pictures` also show another colour or size."""
     reasons = [r for r in product.review_reasons or [] if r not in HARMLESS_REASONS]
     if not product.is_active:
         reasons.append("no_longer_listed")
@@ -75,10 +81,10 @@ def blocking_reasons(
     elif product.dimension_source == "category_default" or product.dimension_confidence == "low":
         if not any("dimension" in r for r in reasons):
             reasons.append("size_not_trusted")
-    main = next((i for i in product.images if i.is_primary), None)
-    if main is None:
+    if not any(i.is_primary for i in product.images):
         reasons.append("no_picture")
-    elif minimum_picture_px and main.width_px and main.height_px:
-        if min(main.width_px, main.height_px) < minimum_picture_px:
-            reasons.append("picture_too_small")
+    elif minimum_picture_px:
+        why = best(product.images, minimum_picture_px, shared=shared_pictures)[1]
+        if why:
+            reasons.append(why)
     return reasons

@@ -727,13 +727,19 @@ def targets_cmd(
         "--ids",
         help="Also save the product ids, one per line, for `naqshkaar-dashboard select`.",
     ),
+    candidates: Path = typer.Option(
+        None,
+        "--candidates",
+        help="Also save the groups and their candidates for `naqshkaar-dashboard choose`.",
+    ),
 ) -> None:
-    """The products to model first (config/targets.yaml), and what holds the others back."""
+    """Candidates for the first 3D models (config/targets.yaml), and what holds the others back."""
     try:
         with session_scope() as session:
             groups = target_list.pick(session, get_settings().config_dir)
             markdown = target_list.render(groups)
             id_lines = target_list.id_lines(groups)
+            offered = target_list.as_json(groups)
     except (ValueError, SeedConfigError) as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2) from exc
@@ -748,6 +754,9 @@ def targets_cmd(
     if ids is not None:
         ids.write_text(id_lines, encoding="utf-8")
         typer.echo(f"Product ids saved to {ids}")
+    if candidates is not None:
+        candidates.write_text(json.dumps(offered, indent=1, ensure_ascii=False), encoding="utf-8")
+        typer.echo(f"Candidates saved to {candidates}")
 
 
 @app.command("data-dictionary")
