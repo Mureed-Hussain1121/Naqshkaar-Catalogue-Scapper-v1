@@ -108,7 +108,11 @@ def test_the_cli_files_the_product_and_recomputes_its_size_at_once(cli_db, monke
     from catalogue import cli
 
     site = chair_site()
-    monkeypatch.setattr(cli, "build_fetcher", lambda delay=None, cache=None: make_fetcher(site))
+    monkeypatch.setattr(
+        cli,
+        "build_fetcher",
+        lambda delay=None, cache=None, **options: make_fetcher(site, **options),
+    )
     runner = CliRunner()
     assert (
         runner.invoke(app, ["scrape", "habitt", "--limit", "10", "--category", "Sofas"]).exit_code

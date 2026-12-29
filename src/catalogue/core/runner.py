@@ -18,7 +18,13 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from catalogue.adapters.base import BaseAdapter
 from catalogue.cleaning import CleaningContext, RecordRejected, clean
-from catalogue.core.fetcher import Fetcher, FetchError, RobotsUnavailable, StoreBlocked
+from catalogue.core.fetcher import (
+    Fetcher,
+    FetchError,
+    RobotsUnavailable,
+    RunStopped,
+    StoreBlocked,
+)
 from catalogue.core.logging import event, get_logger
 from catalogue.db import repository as repo
 from catalogue.db.models import RawProduct as RawProductRow
@@ -47,6 +53,7 @@ class RunStats:
     images_added: int = 0
     images_removed: int = 0
     model_refresh_flagged: int = 0
+    held: int = 0  # products with a change that waits for a person
     reject_reasons: Counter[str] = field(default_factory=Counter)
 
     @property
@@ -67,7 +74,7 @@ class Outcome:
 @dataclass
 class RunResult:
     run_id: int
-    status: str  # success | suspect | failed
+    status: str  # success | suspect | failed | stopped
     stats: RunStats
     notes: list[str]
     deactivated: int = 0
@@ -113,13 +120,14 @@ def run_scrape(
     limit: int | None = None,
     complete: bool = False,
     progress: Progress | None = None,
+    stats: RunStats | None = None,
 ) -> RunResult:
     """Scrape `adapter`'s store into the database.
 
     `complete=True` means "this run covered the whole store" (no --limit, no --category). Only
     then, and only if the run is healthy, are products that were not seen marked inactive."""
     emit = progress or (lambda outcome: None)
-    stats = RunStats()
+    stats = stats if stats is not None else RunStats()  # the caller may watch it grow
     seen_urls: set[str] = set()
     unread_pages: set[str] = set()
 
@@ -135,11 +143,15 @@ def run_scrape(
     # a crash, Ctrl+C or an unforeseen bug closes it as failed before the error travels on.
     try:
         discovery_error: str | None = None
+        stopped = False
         urls = adapter.discover_product_urls(fetcher, limit=limit)
         while True:
             try:
                 url = next(urls)
             except StopIteration:
+                break
+            except RunStopped:
+                stopped = True
                 break
             except FetchError as exc:  # robots.txt problem, network down ...
                 discovery_error = str(exc)
@@ -153,6 +165,9 @@ def run_scrape(
                     url, engine, adapter, fetcher, ctx, store_id, categories, max_images, stats,
                     seen_urls, unread_pages,
                 )  # fmt: skip
+            except RunStopped:
+                stopped = True
+                break
             except (StoreBlocked, RobotsUnavailable) as exc:  # ask for nothing more
                 discovery_error = str(exc)
                 break
@@ -171,15 +186,23 @@ def run_scrape(
             discovery_warnings=discovery_warnings,
             products_before=getattr(adapter, "products_before", 0),
         )
+        if stopped:
+            status = "stopped"
+            notes = ["stopped by a person; the same command goes on from here within two days"]
+        if stats.held:
+            notes.append(f"{stats.held} product(s) have a change that waits for a person")
         deactivated = 0
         unread_pages |= getattr(adapter, "seen_before", set())  # dealt with by the run before
         if whole_store and status == "success":
             with session_scope(engine) as session:
                 deactivated = repo.mark_inactive(
-                    session, store_id, seen_urls, unread_pages=unread_pages
-                )
+                    session, store_id, seen_urls, unread_pages=unread_pages,
+                    continues=getattr(adapter, "products_before", 0) > 0,
+                )  # fmt: skip
             if deactivated:
                 notes.append(f"{deactivated} product(s) no longer listed were marked inactive")
+        elif stopped:
+            pass  # nothing is gone: the rest was not looked at
         elif complete and discovery_warnings:
             notes.append(
                 "products not seen were NOT marked inactive: some category pages could not be read"
@@ -322,9 +345,11 @@ def _save(
     stats.images_added += saved.images_added
     stats.images_removed += saved.images_removed
     stats.model_refresh_flagged += saved.model_refresh_flagged
+    stats.held += bool(saved.held)
     detail = ", ".join(saved.changed) if saved.action == "updated" else ""
-    if product.needs_review:
-        detail = (detail + " | " if detail else "") + "review: " + ", ".join(product.review_reasons)
+    reasons = product.review_reasons + [f"change_held:{w}" for w in saved.held]
+    if reasons:
+        detail = (detail + " | " if detail else "") + "review: " + ", ".join(reasons)
     return Outcome(saved.action, url, product.title, detail)
 
 

@@ -64,6 +64,11 @@ flowchart LR
 - **Every colour and size is its own product** with its own price, size, stock, picture and link, joined by `line_id`. A variant gets its own
   picture; a picture another variant claims is never used for it, and one with no picture of its own is flagged `variant_picture_unknown`.
 - **Sets** become `components`, each part with its own size from the page. One part without a size: `set_parts_missing`, never a guess. A dining table whose page also measures the chairs is held the same way: it is a set that its name does not admit.
+- **What a page says in another way** (added 2026-12-29, `reports/parser_2026-12-29.md`): the page's own list ("Set Includes: Dining Table | 6
+  Upholstered Chairs") with a size line for each piece; a nest of tables with one line per table; "2.5 Seater"; the line for the whole
+  ("Desk with Side Rack Size") beside those of its parts; "Chair Dimensions" for the choice "Chair" of "Chair or Puff". A bed is turned when the
+  mattress its page names fits only the other way round (`cleaning/beds.py`). A list without a number, a line without a unit, or two sizes for
+  one piece decide nothing: the product stays held.
 - **Size sanity** (`cleaning/sanity.py`, `config/size_ranges.yaml`): the size is compared with the name (seats, king/queen/single, doors, corner,
   modular, a dresser "with mirror") and with what the category can be. It catches swapped axes, inches read as cm, and one module's size on a whole sofa. A size that fails
   is kept as found, flagged, and never published until a person sets it with `set-dimensions`.
@@ -77,6 +82,9 @@ flowchart LR
 | `model3d_url` and `model_status` are never written by the scraper. | They belong to the 3D pipeline. |
 | `needs_model_refresh` is set only when the main picture or the size of a product that already has a model changes. | Tells the 3D pipeline to rebuild. |
 | Products that vanish become `is_active = false`, never deleted, and only after a complete healthy run. | A broken run must not empty the catalogue. |
+| A change that cannot be right is held (`db/strange.py`): the price by more than 60 % or below Rs 500, another product's name, every picture replaced. The product keeps what it had and is flagged `change_held:<what>`; both values are in `attributes.held`. `accept-change <id>` takes it over, `refuse-change <id>` keeps ours until the store says something else. | One wrong digit in the store must not reach the app. |
+| Products of the store `own` ("Added by us") belong to the dashboard. No command reads, changes or switches them off. | A person wrote them down. |
+| A run that was cut off, at whatever point, leaves the next one to the same result. `test_stop_and_events.py` ends a run at each of its 61 steps and compares. | The computer may go off at any time. |
 | A run is `suspect` (and deactivates nothing) if it finds no products, if more than 30% of products fail, if a complete run finds under half of the active products, or if any category page could not be read. | Detects layout changes, blocking and renamed collections. A product behind an unreadable page was never seen, so it must not be treated as gone. |
 | A real run never reuses cached pages (unless `--cache`); cached pages expire after 24 hours. | Prices and stock must be today's. |
 | A run is `failed` if robots.txt cannot be read or forbids the pages. | Never scrape without permission to read the rules. |
@@ -88,7 +96,15 @@ flowchart LR
 | A size read from a product page is not replaced by a category's typical size when the API's text has none. | The page knew better. |
 | The old single row of a product becomes its first variant's row. | Its id, model and hand-set size are kept. |
 
-Exit codes of `scrape`: 0 success, 1 failed, 2 wrong usage, 3 suspect.
+Exit codes of `scrape`: 0 success, 1 failed, 2 wrong usage, 3 suspect, 4 stopped by a person.
+
+**Before a run:** `python -m catalogue.cli doctor` says in plain words whether the database, the tables, the store's terms, lock and pause, the
+version of its API, the disk and the last run are in order (`--json` for a program). It asks no store; with `--ask` it reads robots.txt and asks which
+version of the API the store really answers with. It warns 60 days before our version ends.
+
+**Ending a run:** `python -m catalogue.cli stop habitt`. The run ends before its next request, what it has read is saved, and the same command goes on
+from there within two days. **Watching a run:** `scrape ... --events` prints one JSON object per line (`core/events.py`); the dashboard's Stores page
+uses both.
 
 ## 5. Adding a store
 
@@ -124,7 +140,9 @@ dashboard (`choose`) looks at their pictures and makes the final list. The scrap
 - a product without one **real** picture of at least 1,000 px: `picture_too_small`, or `picture_only_ai` when only AI pictures are that large.
   The best usable picture counts, not the main one. The bar is never lowered.
 - a picture that another colour or size of the line shows too, when it has no other: `picture_shared`.
-- a set of several pieces: `set_of_several_pieces`. Its picture shows all of them, its size is the main piece's.
+
+A set ("King Bed & 2 Side Tables") is offered like any other product, with the number of its pieces: the dashboard makes one
+model for each kind of piece. A set with a piece that has no size is held by `set_parts_missing`.
 
 `product_images.ai_mark` is `named` when the file name says it ("ChatGPT_Image_..."), `probable` when the exact size does (1254 x 1254 is one that
 ChatGPT makes and nothing else does). Pictures are only marked, never changed.

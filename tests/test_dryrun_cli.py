@@ -89,7 +89,11 @@ def test_dry_run_reports_robots_block_as_a_discovery_error(setup):
 @pytest.fixture
 def fake_site(monkeypatch):
     site = FakeHabitt()
-    monkeypatch.setattr(cli, "build_fetcher", lambda delay=None, cache=None: make_fetcher(site))
+    monkeypatch.setattr(
+        cli,
+        "build_fetcher",
+        lambda delay=None, cache=None, **options: make_fetcher(site, **options),
+    )
     return site
 
 

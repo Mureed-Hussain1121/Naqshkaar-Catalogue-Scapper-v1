@@ -18,11 +18,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from catalogue.contract import blocking_reasons
-from catalogue.db.models import Category, Product, Store
+from catalogue.db.models import OWN_STORE, Category, Product, Store
 from catalogue.pictures import best, same_file, shortest, shown_by
 from catalogue.seed import flatten_categories
-
-SEVERAL_PIECES = "set_of_several_pieces"
 
 
 @dataclass
@@ -43,10 +41,14 @@ class Group:
     at_least: dict[str, Any] | None = None  # {count, other_than: [categories]}
 
 
-def several_pieces(product: Product) -> bool:
-    """ "King Bed & 2 Side Tables": the picture shows all of it, the size is the bed's. A set whose parts
-    have no sizes is held back by the cleaning already (`set_parts_missing`)."""
-    return sum(int(part.get("quantity") or 1) for part in product.components or []) > 1
+def pieces(product: Product) -> int:
+    """ "King Bed & 2 Side Tables" is a set of three: the dashboard makes a model for each kind of piece. A set whose
+    parts have no sizes is held back by the cleaning already (`set_parts_missing`)."""
+    return sum(int(part.get("quantity") or 1) for part in product.components or []) or 1
+
+
+def _set_words(product: Product) -> str:
+    return f" (set, {pieces(product)} pieces)" if pieces(product) > 1 else ""
 
 
 def pick(session: Session, config_dir: Path) -> list[Group]:
@@ -56,6 +58,7 @@ def pick(session: Session, config_dir: Path) -> list[Group]:
         select(Product, Store.slug, Category.slug)
         .join(Store, Store.id == Product.store_id)
         .join(Category, Category.id == Product.category_id)
+        .where(Store.slug != OWN_STORE)
         .options(selectinload(Product.images))
         .order_by(Product.id)
     ).all()
@@ -84,8 +87,6 @@ def pick(session: Session, config_dir: Path) -> list[Group]:
                 minimum_picture_px=minimum,
                 shared_pictures=shared,
             )
-            if several_pieces(product):
-                why.append(SEVERAL_PIECES)
             if why:
                 group.held_back.update({r.split(":", 1)[0] for r in why})
                 continue
@@ -137,7 +138,10 @@ def as_json(groups: list[Group]) -> dict[str, Any]:
                 "name": g.name,
                 "count": g.wanted,
                 "at_least": g.at_least,
-                "candidates": [{"id": t.product.id, "title": t.product.title} for t in g.picked],
+                "candidates": [
+                    {"id": t.product.id, "title": t.product.title, "pieces": pieces(t.product)}
+                    for t in g.picked
+                ],
             }
             for g in groups
         ],
@@ -161,7 +165,7 @@ def render(groups: list[Group]) -> str:
         for t in g.picked:
             p = t.product
             out.append(
-                f"| {p.id} | [{p.title.replace('|', '/')}]({p.product_url}) | {t.category} | "
+                f"| {p.id} | [{p.title.replace('|', '/')}]({p.product_url}){_set_words(p)} | {t.category} | "
                 f"{p.width_cm} x {p.depth_cm} x {p.height_cm} | {p.price:,.0f} | {t.picture_px} px |"
             )
         if g.spare:

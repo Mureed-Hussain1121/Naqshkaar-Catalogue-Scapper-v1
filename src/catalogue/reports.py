@@ -45,7 +45,8 @@ def collect_quality(session: Session, store: str | None = None) -> QualityReport
     """Run every query of the report. `store` limits it to one store slug."""
     sf = "AND s.slug = :store" if store else ""
     params: dict[str, Any] = {"store": store} if store else {}
-    base = "FROM products p JOIN stores s ON s.id = p.store_id"
+    # not the products a person added in the dashboard
+    base = "FROM products p JOIN stores s ON s.id = p.store_id AND s.slug <> 'own'"
     report = QualityReport(store=store)
 
     report.overview = _rows(

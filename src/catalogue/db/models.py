@@ -45,7 +45,9 @@ DIMENSION_SOURCES = ("scraped_spec", "parsed_text", "category_default", "manual"
 DIMENSION_CONFIDENCES = ("high", "medium", "low")
 MODEL_STATUSES = ("needs_model", "placeholder", "generated", "verified", "failed")
 CATEGORY_SOURCES = ("scraped", "manual")  # manual = chosen with set-category; never overwritten
-RUN_STATUSES = ("running", "success", "suspect", "failed")
+RUN_STATUSES = ("running", "success", "suspect", "failed", "stopped")  # stopped: by a person
+# Products a person added in the dashboard ("Added by us"). The scraper never reads, changes or switches off its rows.
+OWN_STORE = "own"
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:

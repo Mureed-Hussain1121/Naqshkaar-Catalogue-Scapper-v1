@@ -251,12 +251,12 @@ def test_model_fields_are_never_touched_by_the_scraper(world):
         s.execute(
             text("UPDATE products SET model_status='verified', model3d_url='https://cdn/m.glb'")
         )
-    save(world, make_clean(title="Renamed", price=D("1.00")))
+    save(world, make_clean(title="Sofa One, renamed", price=D("1.00")))
     p = product(world)
     assert (p.model_status, p.model3d_url) == (
         "verified",
         "https://cdn/m.glb",
-    ) and p.title == "Renamed"
+    ) and p.title == "Sofa One, renamed"
 
 
 @pytest.mark.parametrize(

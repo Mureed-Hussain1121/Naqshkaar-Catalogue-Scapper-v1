@@ -123,7 +123,11 @@ def cli_unseeded(db, test_url, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", test_url)
     get_settings.cache_clear()
     site = FakeHabitt()
-    monkeypatch.setattr(cli, "build_fetcher", lambda delay=None, cache=None: make_fetcher(site))
+    monkeypatch.setattr(
+        cli,
+        "build_fetcher",
+        lambda delay=None, cache=None, **options: make_fetcher(site, **options),
+    )
     yield site
     get_settings.cache_clear()
 

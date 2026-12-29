@@ -5,6 +5,7 @@ import inspect
 from catalogue import datadict
 from catalogue.cleaning import dimensions, sanity, sets, validate
 from catalogue.config import PROJECT_ROOT
+from catalogue.db import strange
 from catalogue.db.models import Base
 
 
@@ -47,7 +48,7 @@ def test_every_allowed_value_is_explained():
 def test_every_review_reason_code_in_the_code_is_documented():
     codes = {
         v
-        for module in (dimensions, sanity, sets, validate)
+        for module in (dimensions, sanity, sets, strange, validate)
         for n, v in vars(module).items()
         if n.startswith("R_")
         or n

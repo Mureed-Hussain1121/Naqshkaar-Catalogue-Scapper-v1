@@ -50,4 +50,7 @@ select = ["E", "F", "I", "UP", "B"]
 ignore = ["E501"]  # line length is handled by `ruff format`
 
 [tool.ruff.lint.per-file-ignores]
+"tests/test_strange_changes.py" = ["F811"]  # a fixture of another file, used by name
+"tests/test_stop_and_events.py" = ["F811"]
+"tests/test_doctor.py" = ["F811"]
 "src/catalogue/cli.py" = ["B008"]  # typer declares arguments as default values

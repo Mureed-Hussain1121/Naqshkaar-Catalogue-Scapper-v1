@@ -62,7 +62,7 @@ def pick_sample(
         r[0]
         for r in session.execute(
             text(
-                f"SELECT p.id FROM products p JOIN stores s ON s.id = p.store_id WHERE p.is_active {sf} ORDER BY p.id"
+                f"SELECT p.id FROM products p JOIN stores s ON s.id = p.store_id AND s.slug <> 'own' WHERE p.is_active {sf} ORDER BY p.id"
             ),
             params,
         )
@@ -79,7 +79,7 @@ def pick_sample(
                       p.width_cm AS our_width_cm, p.depth_cm AS our_depth_cm, p.height_cm AS our_height_cm,
                       p.dimension_source, p.dimension_confidence,
                       p.price AS our_price, p.currency AS our_currency, p.in_stock
-               FROM products p JOIN stores s ON s.id = p.store_id
+               FROM products p JOIN stores s ON s.id = p.store_id AND s.slug <> 'own'
                LEFT JOIN categories c ON c.id = p.category_id
                WHERE p.id = ANY(:ids) ORDER BY p.id"""
         ),

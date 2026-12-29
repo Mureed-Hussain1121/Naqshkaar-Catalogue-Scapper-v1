@@ -127,9 +127,9 @@ def test_a_real_run_never_reuses_cached_pages_unless_asked_but_a_dry_run_does(cl
 
     asked = []
 
-    def build(delay=None, cache=None):
+    def build(delay=None, cache=None, **options):
         asked.append(cache)
-        return make_fetcher(cli_db)
+        return make_fetcher(cli_db, **options)
 
     monkeypatch.setattr(cli, "build_fetcher", build)
     base = ["scrape", "habitt", "--limit", "1", "--category", "Sofas"]

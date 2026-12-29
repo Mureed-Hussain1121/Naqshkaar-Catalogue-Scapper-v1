@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-29
+
+- Strange changes (a price that moves by more than 60 % or falls below Rs 500, another product's name, all pictures replaced) wait for a person:
+  `accept-change`, `refuse-change`.
+- `doctor`, `stop`, and `scrape --events` for the dashboard. A run can be ended at any point; the new status is `stopped` (migration 0008).
+- A run cut off after its last page no longer leaves products that are gone switched on.
+- The parser reads the page's own list of a set, nests of tables, half seats, and beds whose mattress fits only the other way round: 389 products with
+  nothing to settle became 422 (`reports/parser_2026-12-29.md`).
+- Sets are offered for 3D models with the number of their pieces. Products added in the dashboard (store `own`) are left alone.
+
 ## 2.2.0
 
 **Pictures are judged by the best usable one, not the main one.** AI pictures are marked (`product_images.ai_mark`, migration 0007) and never count.

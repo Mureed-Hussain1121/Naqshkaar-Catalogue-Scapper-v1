@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import typer
 from pydantic import ValidationError
@@ -19,11 +21,13 @@ from catalogue.adapters.registry import available_stores, get_adapter, store_of_
 from catalogue.adapters.storefront import StorefrontAdapter
 from catalogue.cleaning import CleaningContext, RecordRejected, clean
 from catalogue.config import PROJECT_ROOT, get_settings
+from catalogue.core.doctor import as_lines, examine
 from catalogue.core.dryrun import DryRunItem, dry_run, summarize
+from catalogue.core.events import EventLines, ask_to_stop, counts, stop_file, stopper
 from catalogue.core.fetcher import Fetcher, FetchError
 from catalogue.core.known import KnownProducts, ListedPages, MissingSizes, read_page_list
 from catalogue.core.logging import configure_logging
-from catalogue.core.runner import Outcome, reclean_store, run_scrape
+from catalogue.core.runner import Outcome, RunStats, reclean_store, run_scrape
 from catalogue.db import repository as repo
 from catalogue.db.progress import RunProgress
 from catalogue.db.repository import StoreNotFound
@@ -45,7 +49,11 @@ def main(
 
 
 def build_fetcher(
-    delay: float | None = None, cache: bool | None = None, max_requests: int | None = None
+    delay: float | None = None,
+    cache: bool | None = None,
+    max_requests: int | None = None,
+    stop: Callable[[], bool] | None = None,
+    on_request: Callable[[int], None] | None = None,
 ) -> Fetcher:
     """A Fetcher configured from .env (User-Agent, delay). `cache=True` keeps downloaded pages
     in .cache/http so repeated runs while developing do not hit the website again."""
@@ -55,6 +63,8 @@ def build_fetcher(
         user_agent=settings.user_agent,
         delay_seconds=settings.default_delay_seconds if delay is None else delay,
         max_requests=max_requests,
+        stop=stop,
+        on_request=on_request,
         gate_dir=settings.gate_dir,
         cache_dir=settings.http_cache_dir if use_cache else None,
     )
@@ -235,6 +245,9 @@ def scrape(
         "--cache/--no-cache",
         help="Reuse pages from .cache/http. Default: on for --dry-run, off for a real run.",
     ),
+    events: bool = typer.Option(
+        False, "--events", help="Say what happens as one JSON object per line (for the dashboard)."
+    ),
 ) -> None:
     """Scrape a store into the database (or, with --dry-run, just show what would be saved).
 
@@ -319,6 +332,7 @@ def scrape(
             complete=all_products and category is None and not take,
             cache=cache if cache is not None else False,
             max_requests=max_requests,
+            events=EventLines() if events else None,
         )
 
 
@@ -405,17 +419,35 @@ def _scrape_real(
     complete: bool,
     cache: bool,
     max_requests: int | None = None,
+    events: EventLines | None = None,
 ) -> None:
     settings = get_settings()
     engine = get_engine()
+    stats = RunStats()
+
+    def refuse(message: str, code: int) -> typer.Exit:
+        if events:
+            events.say("error", message=message)
+        typer.secho(message, fg=typer.colors.RED, err=True)
+        return typer.Exit(code=code)
+
     scope = (
         "the whole store"
         if complete
         else (f"up to {limit} products" if limit else "selected collections")
     )
-    typer.echo(f"Scraping {adapter.store_slug}: {scope}. Requests are {_delay(adapter):g} s apart.")
+    if events:
+        events.say("start", store=adapter.store_slug, scope=scope, pause_seconds=_delay(adapter))
+    else:
+        typer.echo(
+            f"Scraping {adapter.store_slug}: {scope}. Requests are {_delay(adapter):g} s apart. "
+            f"To end it: python -m catalogue.cli stop {adapter.store_slug}"
+        )
     try:
-        options = {} if max_requests is None else {"max_requests": max_requests}
+        options: dict[str, Any] = {} if max_requests is None else {"max_requests": max_requests}
+        options["stop"] = stopper(settings.gate_dir, adapter.store_slug)
+        if events:
+            options["on_request"] = events.request
         with build_fetcher(delay=_delay(adapter), cache=cache, **options) as fetcher:
             result = run_scrape(
                 engine=engine,
@@ -425,20 +457,29 @@ def _scrape_real(
                 max_images=settings.max_images_per_product,
                 limit=limit,
                 complete=complete,
-                progress=_print_outcome,
+                progress=events.product(stats) if events else _print_outcome,
+                stats=stats,
             )
     except StoreNotFound as exc:
-        typer.secho(str(exc), fg=typer.colors.RED, err=True)
-        raise typer.Exit(code=2) from exc
+        raise refuse(str(exc), 2) from exc
     except SQLAlchemyError as exc:
-        typer.secho(
-            f"Database error: {str(exc).splitlines()[0]}\nIs PostgreSQL running and are the migrations applied?",
-            fg=typer.colors.RED,
-            err=True,
-        )
-        raise typer.Exit(code=1) from exc
+        why = str(exc).splitlines()[0]
+        raise refuse(
+            f"Database error: {why}\nIs PostgreSQL running and are the migrations applied?", 1
+        ) from exc
+    finally:
+        stop_file(settings.gate_dir, adapter.store_slug).unlink(missing_ok=True)
 
     st = result.stats
+    ends = {"failed": 1, "suspect": 3, "stopped": 4}
+    if events:
+        events.say(
+            "end", status=result.status, run_id=result.run_id, counts=counts(st), notes=result.notes,
+            requests=fetcher.requests_made, gone=getattr(adapter, "gone", 0) + result.deactivated,
+        )  # fmt: skip
+        if result.status in ends:
+            raise typer.Exit(code=ends[result.status])
+        return
     typer.echo(
         f"\nRun #{result.run_id} {result.status.upper()}: {st.urls_found} product(s) found: {st.new} new, "
         f"{st.updated} updated, {st.unchanged} unchanged, {st.rejected} rejected, {st.errors} errors; "
@@ -451,8 +492,8 @@ def _scrape_real(
         typer.secho(f"Note: {note}", fg=typer.colors.YELLOW)
     if getattr(adapter, "gone", 0):
         typer.echo(f"{adapter.gone} product(s) whose page the store removed were switched off.")
-    if result.status == "failed":
-        raise typer.Exit(code=1)
+    if result.status in ("failed", "stopped"):
+        raise typer.Exit(code=ends[result.status])
     if result.status == "suspect":
         typer.secho(
             "This run looks wrong, so nothing was marked inactive. Check the notes above.",
@@ -460,6 +501,101 @@ def _scrape_real(
             err=True,
         )
         raise typer.Exit(code=3)
+
+
+@app.command()
+def stop(store: str = typer.Argument(..., help="Store whose run should end.")) -> None:
+    """End a running scrape before its next request. What it has read is saved; the same `scrape` command goes on from
+    there within two days."""
+    ask_to_stop(get_settings().gate_dir, store)
+    typer.echo(f"The run of {store} ends before its next request to the store.")
+
+
+@app.command()
+def doctor(
+    store: str = typer.Option(None, help="Only this store."),
+    ask: bool = typer.Option(
+        False,
+        "--ask",
+        help="Also ask the store itself: its robots.txt and the API version it answers with.",
+    ),
+    json_out: bool = typer.Option(False, "--json", help="For another program."),
+) -> None:
+    """Is everything ready for a run? The database, the tables, each store's rules and pause, the disk, the last run.
+
+    Nothing is asked of a store without --ask. Exit code 1 when something stops a run."""
+    settings = get_settings()
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    script = Config(str(PROJECT_ROOT / "alembic.ini"))
+    script.set_main_option("script_location", str(PROJECT_ROOT / "alembic"))
+    head = ScriptDirectory.from_config(script).get_current_head() or ""
+    try:
+        configs = [
+            StoreConfig.load(settings.config_dir, s)
+            for s in ([store] if store else available_stores())
+        ]
+    except StoreConfigError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    with build_fetcher(
+        delay=max((c.api.delay_seconds if c.api else c.delay_seconds) for c in configs), cache=False
+    ) as fetcher:
+        found = examine(
+            engine=get_engine(), stores=configs, gate_dir=settings.gate_dir, folder=PROJECT_ROOT, head=head,
+            fetcher=fetcher if ask else None,
+        )  # fmt: skip
+    if json_out:
+        typer.echo(as_lines(found))
+    else:
+        marks = {
+            "ok": ("ok   ", typer.colors.GREEN),
+            "warn": ("look ", typer.colors.YELLOW),
+            "fail": ("STOP ", typer.colors.RED),
+        }
+        for f in found:
+            mark, colour = marks[f.state]
+            typer.secho(
+                f"{mark} {f.store + ': ' if f.store else ''}{f.text}",
+                fg=None if f.state == "ok" else colour,
+            )
+            if f.todo:
+                typer.echo(f"      {f.todo}")
+    if any(f.state == "fail" for f in found):
+        raise typer.Exit(code=1)
+
+
+def _decide(product_id: int, what: str | None, accept: bool) -> None:
+    try:
+        with session_scope() as session:
+            product, done = repo.decide_change(session, product_id, accept=accept, what=what)
+            said = f"Product {product.id} ({product.title[:60]}), Rs {product.price:,.0f}"
+    except (ValueError, LookupError) as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+    except SQLAlchemyError as exc:
+        typer.secho(f"Database error: {str(exc).splitlines()[0]}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"{'Taken over' if accept else 'Kept as it was'}: {', '.join(done)}. {said}")
+
+
+@app.command("accept-change")
+def accept_change(
+    product_id: int = typer.Argument(..., help="Product id (see list-needs-review)."),
+    what: str = typer.Option(None, help="Only this one: price, name or pictures."),
+) -> None:
+    """The store's strange new price, name or pictures are right: take them over."""
+    _decide(product_id, what, accept=True)
+
+
+@app.command("refuse-change")
+def refuse_change(
+    product_id: int = typer.Argument(..., help="Product id (see list-needs-review)."),
+    what: str = typer.Option(None, help="Only this one: price, name or pictures."),
+) -> None:
+    """The store made a mistake: keep what we have, and do not ask again until the store says something else."""
+    _decide(product_id, what, accept=False)
 
 
 @app.command()

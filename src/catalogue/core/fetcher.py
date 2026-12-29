@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -63,6 +64,10 @@ class RobotsUnavailable(FetchError):
 
 class StoreBlocked(FetchError):
     """The store refused us too often. The whole run must stop: no retry, no way around it."""
+
+
+class RunStopped(StoreBlocked):
+    """A person asked for the run to end. What was read is saved, and the next run goes on from here."""
 
 
 class StoreBusy(StoreBlocked):
@@ -112,6 +117,8 @@ class Fetcher:
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         wall: Callable[[], float] = time.time,
+        stop: Callable[[], bool] | None = None,
+        on_request: Callable[[int], None] | None = None,
     ):
         self.user_agent = user_agent
         self.delay_seconds = delay_seconds
@@ -124,6 +131,7 @@ class Fetcher:
         self._sleep = sleep
         self._clock = clock
         self._wall = wall
+        self._stop, self._on_request = stop, on_request  # asked before, and told of, every request
         self._gate_dir = Path(gate_dir) if gate_dir else None
         self._gates: dict[str, HostGate] = {}
         self._last_request: dict[str, float] = {}
@@ -230,6 +238,8 @@ class Fetcher:
         parser = RobotFileParser()
         try:
             response = self._request(robots_url, raise_for_status=False)
+        except StoreBlocked:
+            raise
         except FetchError as exc:
             raise RobotsUnavailable(
                 f"Could not read {robots_url} ({exc}); refusing to scrape without robots.txt",
@@ -285,10 +295,23 @@ class Fetcher:
             wait = self._delay_for(origin) - (self._clock() - last)
             wait = max(wait, self._hold_until.pop(host, 0.0) - self._clock())
             if wait > 0:
-                self._sleep(wait)
+                self._pause(wait, url)
+        self._may_go_on(url)
         self._last_request[host] = self._clock()
         if host in self._gates:
             self._gates[host].remember(last_request=self._wall())
+
+    def _may_go_on(self, url: str) -> None:
+        if self._stop is not None and self._stop():
+            raise RunStopped("stopped by a person", url)
+
+    def _pause(self, seconds: float, url: str) -> None:
+        """The pause between two requests is never shorter; it only ends at once when the run is to stop."""
+        while self._stop is not None and seconds > 2:
+            self._may_go_on(url)
+            self._sleep(2)
+            seconds -= 2
+        self._sleep(seconds)
 
     def _enter(self, host: str, url: str) -> None:
         """Take the store's gate on the first request to it, and carry on where the last run stopped."""
@@ -322,6 +345,15 @@ class Fetcher:
             return max(0.0, parsedate_to_datetime(retry_after).timestamp() - self._wall())
         except (ValueError, TypeError):
             return None
+
+    def _note_api_version(self, url: str, response: httpx.Response) -> None:
+        """Which version of its API the store really answers with: an old one it no longer has is replaced silently."""
+        said = response.headers.get("x-shopify-api-version", "")
+        found = re.fullmatch(r"(20\d\d)-(\d\d)", said.strip())
+        host = urlsplit(url).netloc
+        if found and host in self._gates:
+            version = int(found.group(1)) * 100 + int(found.group(2))
+            self._gates[host].remember(api_version=version, api_seen=self._wall())
 
     def _refused(self, url: str, status: int, retry_after: str | None) -> float:
         """Count a 429/403. Returns how long to stay away, or ends the run (StoreBlocked)."""
@@ -371,6 +403,8 @@ class Fetcher:
             if self.max_requests is not None and self.requests_made >= self.max_requests:
                 raise StoreBlocked(f"the limit of {self.max_requests} requests is used up", url)
             self.requests_made += 1
+            if self._on_request is not None:
+                self._on_request(self.requests_made)
             try:
                 if body is None:
                     response = self._client.get(url)
@@ -385,6 +419,7 @@ class Fetcher:
                 last_status = None
             else:
                 last_status = response.status_code
+                self._note_api_version(url, response)
                 if last_status == 200 and refused is not None and _says(refused, response):
                     last_status = 429
                 if last_status in REFUSED_STATUS and raise_for_status:
@@ -423,7 +458,7 @@ class Fetcher:
                     problem=last_problem,
                     wait_seconds=round(pause, 2),
                 )
-                self._sleep(pause)
+                self._pause(pause, url)
 
         raise FetchError(
             f"Giving up on {url} after {self.max_retries + 1} attempts ({last_problem})",

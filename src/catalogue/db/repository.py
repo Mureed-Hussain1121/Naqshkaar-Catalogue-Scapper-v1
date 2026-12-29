@@ -30,7 +30,9 @@ from sqlalchemy.orm import Session
 
 from catalogue.cleaning.validate import CATEGORY_CONFLICT, UNMAPPED_CATEGORY
 from catalogue.core.urls import stable_id_from_url
+from catalogue.db import strange
 from catalogue.db.models import (
+    OWN_STORE,
     Category,
     Product,
     ProductImage,
@@ -66,6 +68,10 @@ class StoreNotFound(LookupError):
 
 
 def get_store(session: Session, slug: str) -> Store:
+    if slug == OWN_STORE:
+        raise StoreNotFound(
+            "Products added by hand are the dashboard's: the scraper leaves them alone"
+        )
     store = session.scalar(select(Store).where(Store.slug == slug))
     if store is None:
         raise StoreNotFound(
@@ -302,6 +308,49 @@ def _keep_page_size(existing: Product, values: dict[str, Any]) -> None:
         values["needs_review"] = bool(values["review_reasons"])
 
 
+def _hold_strange(
+    existing: Product, values: dict[str, Any], now: datetime, *, known_only: bool
+) -> None:
+    """A price or a name that cannot be the same product's keeps waiting (db/strange.py). `known_only`: the store was not
+    asked (`reclean`), so nothing new is held, and what is held stays so."""
+    before = existing.attributes or {}
+    attributes = dict(values["attributes"])
+    if before.get("refused"):
+        attributes["refused"] = before["refused"]
+    held = before.get("held") or {}
+    if "pictures" in held:
+        attributes["held"] = {"pictures": held["pictures"]}  # save_product looks at the pictures
+    for what, column, is_strange in (
+        ("price", "price", strange.price),
+        ("name", "title", strange.name),
+    ):
+        old, new = getattr(existing, column), values[column]
+        said = format(new, "f") if what == "price" and new is not None else new
+        if strange.was_refused(before, what, said):
+            values[column] = old
+            continue
+        known = (held.get(what) or {}).get("new") == said
+        if not (known or not known_only) or not is_strange(old, new):
+            continue
+        # a price is only as good as the day it was seen: the old one keeps its own
+        seen = (
+            {"old_seen": existing.last_scraped_at.isoformat()} if existing.last_scraped_at else {}
+        )
+        kept = {"held": held} | attributes
+        strange.hold(kept, what, format(old, "f") if what == "price" else old, said, now,
+                     **(seen if what == "price" else {}))  # fmt: skip
+        attributes["held"] = {**(attributes.get("held") or {}), what: kept["held"][what]}
+        values[column] = old
+    values["attributes"] = attributes
+    _with_held_reasons(values)
+
+
+def _with_held_reasons(values: dict[str, Any]) -> None:
+    others = [r for r in values["review_reasons"] if not strange.is_held_reason(r)]
+    values["review_reasons"] = others + strange.reasons(values["attributes"])
+    values["needs_review"] = bool(values["review_reasons"])
+
+
 def upsert_product(
     session: Session,
     store_id: int,
@@ -340,6 +389,7 @@ def upsert_product(
         values["needs_review"] = bool(reasons)
 
     _keep_page_size(existing, values)
+    _hold_strange(existing, values, now, known_only=not touch_scraped_at)
 
     if existing.category_source == "manual":
         # Normally cleaning already used the person's category (manual_category_slug). This keeps
@@ -495,6 +545,95 @@ class SaveResult:
     images_added: int = 0
     images_removed: int = 0
     model_refresh_flagged: bool = False
+    held: list[str] = field(default_factory=list)  # changes that wait for a person (db/strange.py)
+
+
+def _pictures_wait(
+    session: Session, upsert: UpsertResult, urls: list[str], *, known_only: bool
+) -> bool:
+    """All pictures are other ones: the old stay until a person has looked (db/strange.py)."""
+    if upsert.action == "new":
+        return False
+    product = session.get(Product, upsert.product_id)
+    assert product is not None
+    have = {
+        picture_key(u)
+        for u in session.scalars(
+            select(ProductImage.source_url).where(ProductImage.product_id == product.id)
+        )
+    }
+    attributes = dict(product.attributes or {})
+    held = dict(attributes.get("held") or {})
+    other = strange.pictures(have, {picture_key(u) for u in urls})
+    waits = other and (
+        strange.was_refused(attributes, "pictures", urls) or not known_only or "pictures" in held
+    )
+    if waits and not strange.was_refused(attributes, "pictures", urls):
+        strange.hold(attributes, "pictures", len(have), urls, datetime.now(UTC))
+    elif "pictures" in held:
+        held.pop("pictures")
+        attributes["held"] = held
+        if not held:
+            attributes.pop("held")
+    if attributes != (product.attributes or {}):
+        values = {"attributes": attributes, "review_reasons": list(product.review_reasons or [])}
+        _with_held_reasons(values)
+        for name, value in values.items():
+            setattr(product, name, value)
+        session.flush()
+        if "review_reasons" not in upsert.changed:
+            upsert.changed.append("review_reasons")
+            upsert.action = "updated"
+    return waits
+
+
+def decide_change(
+    session: Session, product_id: int, *, accept: bool, what: str | None = None
+) -> tuple[Product, list[str]]:
+    """What a person says about held changes: take them over, or keep what we had. A refused value is not asked about
+    again while the store says the same."""
+    product = _ours_to_change(session, product_id)
+    attributes = dict(product.attributes or {})
+    held = dict(attributes.get("held") or {})
+    chosen = [w for w in strange.WHAT if w in held and what in (None, w)]
+    if not chosen:
+        raise ValueError(
+            f"Product {product_id} has no held change" + (f" of its {what}" if what else "")
+        )
+    for one in chosen:
+        new = held.pop(one)["new"]
+        if not accept:
+            attributes["refused"] = {**(attributes.get("refused") or {}), one: new}
+        elif one == "price":
+            product.price = Decimal(new)
+        elif one == "name":
+            product.title = new
+        else:
+            changed = sync_images(session, product.id, new, len(new))
+            if changed.primary_changed:
+                flag_model_refresh(session, product.id)
+    attributes["held"] = held
+    if not held:
+        attributes.pop("held")
+    values: dict[str, Any] = {
+        "attributes": attributes,
+        "review_reasons": list(product.review_reasons or []),
+    }
+    _with_held_reasons(values)
+    for name, value in values.items():
+        setattr(product, name, value)
+    session.flush()
+    return product, chosen
+
+
+def _ours_to_change(session: Session, product_id: int) -> Product:
+    """A product the scraper may touch. One that a person added belongs to the dashboard."""
+    product = session.get(Product, product_id)
+    if product is None:
+        raise LookupError(f"No product with id {product_id}")
+    if session.scalar(select(Store.slug).where(Store.id == product.store_id)) == OWN_STORE:
+        raise ValueError(f"Product {product_id} was added by hand: change it in the dashboard")
+    return product
 
 
 def save_product(
@@ -510,9 +649,14 @@ def save_product(
     upsert = upsert_product(
         session, store_id, clean, category_id_by_slug, touch_scraped_at=touch_scraped_at
     )
-    images = sync_images(
-        session, upsert.product_id, clean.image_urls, max_images, clean.image_sizes
-    )
+    if _pictures_wait(
+        session, upsert, clean.image_urls[:max_images], known_only=not touch_scraped_at
+    ):
+        images = ImageSync()
+    else:
+        images = sync_images(
+            session, upsert.product_id, clean.image_urls, max_images, clean.image_sizes
+        )
     flagged = False
     if upsert.action != "new" and (upsert.dimensions_changed or images.primary_changed):
         flagged = flag_model_refresh(session, upsert.product_id)
@@ -533,19 +677,32 @@ def save_product(
         images_added=images.added,
         images_removed=images.removed,
         model_refresh_flagged=flagged,
+        held=_held_now(session, upsert.product_id),
     )
+
+
+def _held_now(session: Session, product_id: int) -> list[str]:
+    product = session.get(Product, product_id)
+    held = (product.attributes or {}).get("held") if product is not None else None
+    return [w for w in strange.WHAT if w in (held or {})]
 
 
 # ---------------------------------------------------------------- discontinued products
 
 
 def mark_inactive(
-    session: Session, store_id: int, seen_urls: set[str], *, unread_pages: Collection[str] = ()
+    session: Session,
+    store_id: int,
+    seen_urls: set[str],
+    *,
+    unread_pages: Collection[str] = (),
+    continues: bool = False,
 ) -> int:
     """Products of this store whose URL was not seen in a complete, healthy run become inactive.
     Nothing is ever deleted. An empty `seen_urls` deactivates nothing (safety), and so does a page
-    that could not be read: it says nothing about its colours and sizes."""
-    if not seen_urls:
+    that could not be read: it says nothing about its colours and sizes. `continues`: an earlier run was cut off after
+    it had read everything, so this one had nothing left to see (its pages are in `unread_pages`)."""
+    if not seen_urls and not (continues and unread_pages):
         return 0
     result = session.execute(
         update(Product)
@@ -564,6 +721,17 @@ def mark_inactive(
 
 
 def start_run(session: Session, store_id: int) -> int:
+    """One run per store at a time (core/gate.py), so a run that still says "running" was cut off: the computer was
+    switched off, or the program was ended."""
+    session.execute(
+        update(ScrapeRun)
+        .where(ScrapeRun.store_id == store_id, ScrapeRun.status == "running")
+        .values(
+            status="failed",
+            finished_at=datetime.now(UTC),
+            notes="the program ended in the middle of the run",
+        )
+    )
     run = ScrapeRun(store_id=store_id, status="running")
     session.add(run)
     session.flush()
@@ -613,9 +781,7 @@ def set_dimensions(
         if not (MIN_CM <= value <= MAX_CM):
             raise ValueError(f"{name} must be between {MIN_CM} and {MAX_CM} cm, got {value}")
         values[name] = value
-    product = session.get(Product, product_id)
-    if product is None:
-        raise LookupError(f"No product with id {product_id}")
+    product = _ours_to_change(session, product_id)
     product.width_cm, product.depth_cm, product.height_cm = (
         values["width"],
         values["depth"],
@@ -650,9 +816,7 @@ def set_category(session: Session, product_id: int, slug: str) -> Product:
             f"'{slug}' is not a category a product can be filed under. Choose one of: "
             + ", ".join(leaves)
         )
-    product = session.get(Product, product_id)
-    if product is None:
-        raise LookupError(f"No product with id {product_id}")
+    product = _ours_to_change(session, product_id)
     category = session.scalar(select(Category).where(Category.slug == slug))
     assert category is not None
     product.category_id = category.id
@@ -672,7 +836,7 @@ def list_needs_review(
     stmt = (
         select(Product, Store.slug)
         .join(Store, Store.id == Product.store_id)
-        .where(Product.needs_review.is_(True), Product.is_active.is_(True))
+        .where(Product.needs_review.is_(True), Product.is_active.is_(True), Store.slug != OWN_STORE)
         .order_by(Product.id.desc())
         .limit(limit)
     )

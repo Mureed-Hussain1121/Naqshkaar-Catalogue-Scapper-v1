@@ -144,20 +144,22 @@ def test_two_sizes_that_share_their_picture_are_both_held(shelf, config_dir):
     assert first in {t.product.id for t in sofas(shelf, config_dir).picked}
 
 
-def test_a_set_of_several_pieces_is_left_out(shelf, config_dir):
+def test_a_set_is_offered_and_says_how_many_pieces_it_has(shelf, config_dir):
     part = {"category": "sofa", "width": "200", "depth": "90", "height": "80"}
-    shelf(
+    sofa_set = shelf(
         1,
         components=[
             {"name": "Sofa", "quantity": 1, **part},
             {"name": "Stool", "quantity": 4, **part},
         ],
     )
-    shelf(2, components=[{"name": "Chair", "quantity": 2, **part}])
+    pair = shelf(2, components=[{"name": "Chair", "quantity": 2, **part}])
     one = shelf(3, components=[{"name": "Sofa", "quantity": 1, **part}])
     group = sofas(shelf, config_dir)
-    assert [t.product.id for t in group.picked] == [one]
-    assert group.held_back[targets.SEVERAL_PIECES] == 2
+    assert {
+        c["id"]: c["pieces"] for g in targets.as_json([group])["groups"] for c in g["candidates"]
+    } == {sofa_set: 5, pair: 2, one: 1}
+    assert "(set, 5 pieces)" in targets.render([group]) and "(set, 1" not in targets.render([group])
 
 
 def test_more_candidates_than_places_are_offered_from_every_price(shelf, config_dir):

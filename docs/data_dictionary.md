@@ -206,6 +206,7 @@ Links to a product's pictures on the store's site, in order. Nothing is download
 | `success` | Finished and looks healthy. |
 | `suspect` | Finished but looks wrong (nothing found, many failures, or a sudden drop); nothing was marked inactive. |
 | `failed` | Stopped early, e.g. robots.txt forbids the pages or the network is down. |
+| `stopped` | A person ended it (`stop`). What it had read is saved; the same command goes on from there within two days. |
 
 ## Review reasons (`products.review_reasons`)
 
@@ -217,6 +218,7 @@ Codes may carry a detail after a colon, e.g. `dimension_from_category_default:wi
 | `category_conflict` | The title names a different category from the one the store collection gave (e.g. `category_conflict:armchair` for "Arlo Chair" in Sofas). The category is NOT changed; fix it with `set-category`, which clears this reason. |
 | `variant_picture_unknown` | The store ties no picture to this colour or size. The pictures kept are those no other variant claims; a person must pick the right one in the dashboard. |
 | `set_parts_missing` | The name says it is a set, and at least one part has no size of its own on the page; or a dining table's page also measures its chairs. A set is never measured as one box and never guessed. |
+| `change_held` | The store changed something so much that it cannot be right: the price by more than 60 % or below Rs 500, the name into another product's, or all pictures (detail: `price`, `name`, `pictures`). The old value stays, both are in `attributes.held`, and a person decides with `accept-change` or `refuse-change`. |
 | `dimension_implausible` | A size is outside what a product of this category can be, see `config/size_ranges.yaml` (detail: the axes). Never auto-corrected. |
 | `dimension_name_mismatch` | The size contradicts the name (detail: `seats`, `doors`, `corner` or a bed size such as `king`). |
 | `dimension_axes_swapped` | The size would make sense with two axes exchanged (detail: which). Never exchanged automatically. |
