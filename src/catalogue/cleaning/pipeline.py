@@ -10,7 +10,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from catalogue.cleaning import sanity, sets, validate, variants
+from catalogue.cleaning import beds, sanity, sets, validate, variants
 from catalogue.cleaning.categories import (
     CategoryResolver,
     TitleCategoryMatcher,
@@ -191,9 +191,13 @@ def clean(
     # ---- dimensions ----
     parts = None
     dims = None
-    if sets.is_set(title) and not sets.sold_alone(label, spec):
+    slug_now = info.slug if info else None
+    several = sets.is_set(title) or bool(sets.nest_parts(title or "", slug_now, spec))
+    if several and not sets.sold_alone(label, spec):
         own = variants.own_sizes(spec, None, label) if variants.size_words(label) else spec
-        parts, biggest = sets.components(title or "", info.slug if info else None, own)
+        parts, biggest = sets.components(title or "", slug_now, own, whole=spec)
+        if parts and beds.disagrees(label, parts[0]):
+            parts = None  # the choice's own name gives the bed another size than the page
         if parts and biggest:
             dims = DimensionResult(
                 biggest["width"], biggest["depth"], biggest["height"], "scraped_spec", "high"
@@ -201,10 +205,17 @@ def clean(
             _doubt_parts(dims, parts, label, ctx)
         else:
             reasons.append(sets.R_PARTS_MISSING)
-    elif sets.comes_with_chairs(spec, info.slug if info else None):
-        reasons.append(sets.R_PARTS_MISSING)
+    elif sets.comes_with_chairs(spec, slug_now):
+        parts, biggest = sets.components(title or "", slug_now, {}, whole=spec)
+        if parts and biggest:
+            dims = DimensionResult(
+                biggest["width"], biggest["depth"], biggest["height"], "scraped_spec", "high"
+            )
+            _doubt_parts(dims, parts, label, ctx)
+        else:
+            reasons.append(sets.R_PARTS_MISSING)
     if dims is None:
-        own = sets.only_its_own(spec, info.slug if info else None)
+        own = sets.only_its_own(sets.the_whole(sets.named_piece(label, spec)), slug_now)
         own = (
             variants.own_sizes(own, base_title, label) if label else variants.own_doors(own, title)
         )
@@ -217,6 +228,8 @@ def clean(
             placement_type=info.placement_type if info else None,
             lies_lengthwise=bool(info and info.slug.startswith("bed")),
         )
+        if slug_now and slug_now.startswith("bed"):
+            beds.turn_to_its_mattress(dims, spec, label)
         if (
             raw.extra.get("sizes_differ")
             and dims.source != "category_default"

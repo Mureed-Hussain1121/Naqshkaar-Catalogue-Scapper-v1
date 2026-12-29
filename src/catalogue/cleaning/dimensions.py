@@ -332,8 +332,14 @@ def _axes_from_labels(
         elif depth is not None and width is None:
             axes["width"], axes["depth"] = length, depth
         elif width is not None and depth is not None:
-            axes["width"], axes["depth"] = length, depth
-            reasons.append(R_AMBIGUOUS_AXES)
+            if abs(length.cm - depth.cm) <= Decimal("0.5"):
+                axes["width"], axes["depth"] = (
+                    width,
+                    depth,
+                )  # length and depth are the same side, said twice
+            else:
+                axes["width"], axes["depth"] = length, depth
+                reasons.append(R_AMBIGUOUS_AXES)
         else:
             axes["width"] = length
     else:
