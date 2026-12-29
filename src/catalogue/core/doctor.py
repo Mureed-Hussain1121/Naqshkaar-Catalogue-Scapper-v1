@@ -188,8 +188,15 @@ def examine(
         out.append(_terms(config))
         lock, state = _gate(config, gate_dir, now)
         out.append(lock)
-        seen = int(state.get("api_version", 0))
-        answered = f"{seen // 100}-{seen % 100:02d}" if seen else None
+        seen, asked = int(state.get("api_version", 0)), int(state.get("api_asked", 0))
+        # an answer from before the version was changed says nothing about the new one. (Before December 2026 it was not
+        # written down what was asked for: then only an answer with our own version counts.)
+        ours = (
+            int(config.api.version.replace("-", ""))
+            if config.api and ends(config.api.version)
+            else 0
+        )
+        answered = f"{seen // 100}-{seen % 100:02d}" if seen and (asked or seen) == ours else None
         if fetcher is not None and lock.state == "ok" and out[-2].state == "ok":
             robots, fresh = _robots(config, fetcher)
             out.append(robots)

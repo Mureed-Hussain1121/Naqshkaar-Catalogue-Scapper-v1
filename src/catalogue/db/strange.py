@@ -22,7 +22,8 @@ MOST_MOVE = Decimal("0.60")  # of the old price, up or down
 LEAST_PRICE = Decimal(500)  # rupees: no furniture costs less
 
 _COMMON = frozenset(
-    "the a and with of in for set size seater sofa bed table chair king queen single double by inch inches".split()
+    "the a and with of in for set size seater sofa bed table chair king queen single double by inch inches "
+    "door doors drawer drawers piece pieces pcs seat seats".split()
 )
 
 
@@ -39,7 +40,9 @@ def price(old: Decimal | None, new: Decimal | None) -> bool:
 def _called_by(title: str) -> set[str]:
     """The words a product is called by: not its kind, and not the colour or size of a choice, which stands in brackets."""
     words = set(re.findall(r"[a-z0-9]+", re.sub(r"\([^()]*\)", " ", title.casefold())))
-    return words - _COMMON
+    return {
+        w for w in words if not w.isdigit()
+    } - _COMMON  # "3 Seater" and "3 Drawer" share no name
 
 
 def name(old: str | None, new: str | None) -> bool:
@@ -59,18 +62,27 @@ def pictures(old_keys: Collection[str], new_keys: Collection[str]) -> bool:
 
 
 def hold(
-    attributes: dict[str, Any], what: str, old: Any, new: Any, now: datetime, **more: Any
+    attributes: dict[str, Any],
+    what: str,
+    old: Any,
+    new: Any,
+    now: datetime,
+    *,
+    first: dict[str, Any] | None = None,
+    **more: Any,
 ) -> None:
-    """Write both values down. The day it was first seen stays while the store says the same."""
+    """Write both values down. The day it was first seen stays while the store says the same. `first`: known when it is
+    held for the first time, and kept as long as it is."""
     held = dict(attributes.get("held") or {})
     before = held.get(what) or {}
     same = before.get("new") == new
     held[what] = {
+        **(first or {}),
+        **{k: before[k] for k in first or {} if k in before},
         **more,
         "old": old,
         "new": new,
         "since": before["since"] if same and "since" in before else now.isoformat(),
-        **({k: before[k] for k in more if k in before} if before else {}),
     }
     attributes["held"] = held
 

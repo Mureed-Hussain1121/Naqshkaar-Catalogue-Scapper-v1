@@ -103,14 +103,15 @@ def _spec_value(spec: dict[str, str], names: tuple[str, ...]) -> str | None:
 
 
 def _doubt_parts(
-    dims: DimensionResult, parts: list[dict[str, Any]], label: str | None, ctx: CleaningContext
-) -> None:
+    dims: DimensionResult, parts: list[dict[str, Any]], label: str | None, slug: str | None, ctx: CleaningContext
+) -> None:  # fmt: skip
     """A set is as good as its parts: each one's size must make sense for what it is."""
-    for n, part in enumerate(parts):
+    main = sets.main_of(parts, slug)
+    for part in parts:
         info = ctx.categories.get(part["category"])
         doubts = sanity.check(
             name=part["name"],
-            label=label if n == 0 else None,
+            label=label if part is main else None,
             slug=part["category"],
             size={axis: Decimal(part[axis]) for axis in ("width", "depth", "height")},
             ranges=info.ranges if info else None,
@@ -195,23 +196,23 @@ def clean(
     several = sets.is_set(title) or bool(sets.nest_parts(title or "", slug_now, spec))
     if several and not sets.sold_alone(label, spec):
         own = variants.own_sizes(spec, None, label) if variants.size_words(label) else spec
-        parts, biggest = sets.components(title or "", slug_now, own, whole=spec)
-        if parts and beds.disagrees(label, parts[0]):
+        parts, biggest = sets.components(title or "", slug_now, own, whole=spec, label=label)
+        if parts and beds.disagrees(label, sets.main_of(parts, slug_now)):
             parts = None  # the choice's own name gives the bed another size than the page
         if parts and biggest:
             dims = DimensionResult(
                 biggest["width"], biggest["depth"], biggest["height"], "scraped_spec", "high"
             )
-            _doubt_parts(dims, parts, label, ctx)
+            _doubt_parts(dims, parts, label, slug_now, ctx)
         else:
             reasons.append(sets.R_PARTS_MISSING)
     elif sets.comes_with_chairs(spec, slug_now):
-        parts, biggest = sets.components(title or "", slug_now, {}, whole=spec)
+        parts, biggest = sets.components(title or "", slug_now, {}, whole=spec, label=label)
         if parts and biggest:
             dims = DimensionResult(
                 biggest["width"], biggest["depth"], biggest["height"], "scraped_spec", "high"
             )
-            _doubt_parts(dims, parts, label, ctx)
+            _doubt_parts(dims, parts, label, slug_now, ctx)
         else:
             reasons.append(sets.R_PARTS_MISSING)
     if dims is None:

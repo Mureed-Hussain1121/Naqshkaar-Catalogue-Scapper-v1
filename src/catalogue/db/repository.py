@@ -18,14 +18,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Collection, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from urllib.parse import urlsplit
 
-from sqlalchemy import ColumnElement, func, select, update
+from sqlalchemy import ColumnElement, Numeric, func, select, update
 from sqlalchemy.orm import Session
 
 from catalogue.cleaning.validate import CATEGORY_CONFLICT, UNMAPPED_CATEGORY
@@ -180,6 +180,7 @@ class UpsertResult:
     product_id: int
     changed: list[str] = field(default_factory=list)
     dimensions_changed: bool = False
+    another_product: bool = False  # its page has another product's name: nothing was taken over
 
 
 def _same(old: Any, new: Any) -> bool:
@@ -308,41 +309,90 @@ def _keep_page_size(existing: Product, values: dict[str, Any]) -> None:
         values["needs_review"] = bool(values["review_reasons"])
 
 
+#: What makes a product the thing it is. When a page has the name of another product, none of this is ours.
+OF_ONE_THING = (*DIMENSION_FIELDS, "price", "description", "category_id", "category_source", "placement_type",
+                "brand", "style", "color", "material", "components")  # fmt: skip
+
+
+def price_day(product: Product) -> str | None:
+    """The day our price was last seen on the store's page (ISO). Later than that the store said something else."""
+    attributes = product.attributes or {}
+    held = (attributes.get("held") or {}).get("price") or {}
+    seen = held.get("old_seen") or attributes.get("price_seen")
+    return seen or (product.last_scraped_at.isoformat() if product.last_scraped_at else None)
+
+
+def _another_thing(existing: Product, values: dict[str, Any]) -> dict[str, Any]:
+    """The page sells something else now. Ours stays as it was, and what the page says is returned, for the day a person
+    says that it is right."""
+    new = {
+        name: format(values[name], "f") if isinstance(values[name], Decimal) else values[name]
+        for name in OF_ONE_THING
+        if name in values and not _same(getattr(existing, name), values[name])
+    }
+    for name in OF_ONE_THING:
+        if name in values:
+            values[name] = getattr(existing, name)
+    return new
+
+
 def _hold_strange(
     existing: Product, values: dict[str, Any], now: datetime, *, known_only: bool
-) -> None:
+) -> bool:
     """A price or a name that cannot be the same product's keeps waiting (db/strange.py). `known_only`: the store was not
-    asked (`reclean`), so nothing new is held, and what is held stays so."""
+    asked (`reclean`), so nothing new is held, and what is held stays so. True: the page has another product's name, and
+    nothing of it is taken over."""
     before = existing.attributes or {}
     attributes = dict(values["attributes"])
-    if before.get("refused"):
-        attributes["refused"] = before["refused"]
-    held = before.get("held") or {}
-    if "pictures" in held:
-        attributes["held"] = {"pictures": held["pictures"]}  # save_product looks at the pictures
-    for what, column, is_strange in (
-        ("price", "price", strange.price),
-        ("name", "title", strange.name),
-    ):
-        old, new = getattr(existing, column), values[column]
-        said = format(new, "f") if what == "price" and new is not None else new
-        if strange.was_refused(before, what, said):
-            values[column] = old
-            continue
+    held, refused = before.get("held") or {}, dict(before.get("refused") or {})
+    now_held = (
+        {"pictures": held["pictures"]} if "pictures" in held else {}
+    )  # save_product looks at the pictures
+    day, old_price_stays, another = price_day(existing), False, False
+
+    def wait(what: str, old: Any, said: Any, **more: Any) -> None:
+        kept: dict[str, Any] = {"held": held}  # all of it: the day it was first seen is in there
+        strange.hold(kept, what, old, said, now, **more)
+        now_held[what] = kept["held"][what]
+
+    def waits(what: str, old: Any, new: Any, said: Any, is_strange: Callable[[Any, Any], bool]) -> bool | None:  # fmt: skip
+        """None: nothing strange. False: refused once, and the store still says it. True: a person has to look."""
+        if what in refused:
+            if refused[what] == said:
+                return False
+            refused.pop(
+                what
+            )  # the store says something else now: from here on it is asked about again
         known = (held.get(what) or {}).get("new") == said
-        if not (known or not known_only) or not is_strange(old, new):
-            continue
-        # a price is only as good as the day it was seen: the old one keeps its own
-        seen = (
-            {"old_seen": existing.last_scraped_at.isoformat()} if existing.last_scraped_at else {}
-        )
-        kept = {"held": held} | attributes
-        strange.hold(kept, what, format(old, "f") if what == "price" else old, said, now,
-                     **(seen if what == "price" else {}))  # fmt: skip
-        attributes["held"] = {**(attributes.get("held") or {}), what: kept["held"][what]}
-        values[column] = old
+        return True if (known or not known_only) and is_strange(old, new) else None
+
+    title, new_title = existing.title, values["title"]
+    named = waits("name", title, new_title, new_title, strange.name)
+    if named is not None:
+        another = old_price_stays = True
+        kept_reasons = [r for r in existing.review_reasons or [] if not strange.is_held_reason(r)]
+        page = {"values": _another_thing(existing, values), "attributes": attributes, "reasons": values["review_reasons"]}  # fmt: skip
+        values["title"], values["review_reasons"] = title, kept_reasons
+        attributes = {k: v for k, v in before.items() if k not in ("held", "refused", "price_seen")}
+        if named:
+            wait("name", title, new_title, page=page)
+    else:
+        old, new = existing.price, values["price"]
+        said = format(new, "f") if new is not None else None
+        found = waits("price", old, new, said, strange.price)
+        if found is not None:
+            old_price_stays, values["price"] = True, old
+            if found:
+                wait("price", format(old, "f"), said, first={"old_seen": day} if day else {})
+    if now_held:
+        attributes["held"] = now_held
+    if refused:
+        attributes["refused"] = refused
+    if old_price_stays and day:
+        attributes["price_seen"] = day  # a price is only as good as the day it was seen
     values["attributes"] = attributes
     _with_held_reasons(values)
+    return another
 
 
 def _with_held_reasons(values: dict[str, Any]) -> None:
@@ -389,7 +439,7 @@ def upsert_product(
         values["needs_review"] = bool(reasons)
 
     _keep_page_size(existing, values)
-    _hold_strange(existing, values, now, known_only=not touch_scraped_at)
+    another = _hold_strange(existing, values, now, known_only=not touch_scraped_at)
 
     if existing.category_source == "manual":
         # Normally cleaning already used the person's category (manual_category_slug). This keeps
@@ -412,7 +462,7 @@ def upsert_product(
                 .where(Product.id == existing.id)
                 .values(last_scraped_at=now, updated_at=Product.updated_at)
             )
-        return UpsertResult("unchanged", existing.id)
+        return UpsertResult("unchanged", existing.id, another_product=another)
 
     for name in changed:
         if name == "is_active":
@@ -427,6 +477,7 @@ def upsert_product(
         existing.id,
         changed,
         dimensions_changed=any(name in DIMENSION_VALUE_FIELDS for name in changed),
+        another_product=another,
     )
 
 
@@ -549,9 +600,15 @@ class SaveResult:
 
 
 def _pictures_wait(
-    session: Session, upsert: UpsertResult, urls: list[str], *, known_only: bool
+    session: Session,
+    upsert: UpsertResult,
+    urls: list[str],
+    sizes: dict[str, tuple[int, int]] | None,
+    *,
+    known_only: bool,
 ) -> bool:
-    """All pictures are other ones: the old stay until a person has looked (db/strange.py)."""
+    """All pictures are other ones, or the page has another product's name: the old stay until a person has looked
+    (db/strange.py)."""
     if upsert.action == "new":
         return False
     product = session.get(Product, upsert.product_id)
@@ -565,11 +622,21 @@ def _pictures_wait(
     attributes = dict(product.attributes or {})
     held = dict(attributes.get("held") or {})
     other = strange.pictures(have, {picture_key(u) for u in urls})
-    waits = other and (
-        strange.was_refused(attributes, "pictures", urls) or not known_only or "pictures" in held
-    )
-    if waits and not strange.was_refused(attributes, "pictures", urls):
-        strange.hold(attributes, "pictures", len(have), urls, datetime.now(UTC))
+    said_before = strange.was_refused(attributes, "pictures", urls)
+    if not said_before and "pictures" in (attributes.get("refused") or {}):
+        attributes["refused"] = {k: v for k, v in attributes["refused"].items() if k != "pictures"}
+        if not attributes["refused"]:
+            attributes.pop("refused")
+    waits = other and (said_before or not known_only or "pictures" in held)
+    known_sizes = {u: list(sizes[u]) for u in urls if sizes and u in sizes}
+    if waits and not said_before:
+        strange.hold(attributes, "pictures", len(have), urls, datetime.now(UTC), sizes=known_sizes)  # fmt: skip
+    elif (
+        upsert.another_product and "name" in held
+    ):  # some of them are the same: they go with the name
+        page = {**held["name"].get("page", {}), "pictures": urls, "sizes": known_sizes}
+        attributes["held"] = {**held, "name": {**held["name"], "page": page}}
+        waits = True
     elif "pictures" in held:
         held.pop("pictures")
         attributes["held"] = held
@@ -584,7 +651,7 @@ def _pictures_wait(
         if "review_reasons" not in upsert.changed:
             upsert.changed.append("review_reasons")
             upsert.action = "updated"
-    return waits
+    return waits or upsert.another_product
 
 
 def decide_change(
@@ -601,17 +668,19 @@ def decide_change(
             f"Product {product_id} has no held change" + (f" of its {what}" if what else "")
         )
     for one in chosen:
-        new = held.pop(one)["new"]
+        waiting = held.pop(one)
+        new = waiting["new"]
         if not accept:
             attributes["refused"] = {**(attributes.get("refused") or {}), one: new}
         elif one == "price":
             product.price = Decimal(new)
+            attributes.pop("price_seen", None)
         elif one == "name":
-            product.title = new
+            page = waiting.get("page") or {}
+            attributes = {**(page.get("attributes") or {}), **{k: attributes[k] for k in ("refused",) if k in attributes}}  # fmt: skip
+            _is_that_thing(session, product, new, page)
         else:
-            changed = sync_images(session, product.id, new, len(new))
-            if changed.primary_changed:
-                flag_model_refresh(session, product.id)
+            _take_pictures(session, product, new, waiting.get("sizes"))
     attributes["held"] = held
     if not held:
         attributes.pop("held")
@@ -624,6 +693,29 @@ def decide_change(
         setattr(product, name, value)
     session.flush()
     return product, chosen
+
+
+def _is_that_thing(session: Session, product: Product, title: str, page: dict[str, Any]) -> None:
+    """The page's new product is right: its name, and with it everything else the page says about it."""
+    product.title = title
+    for name, value in (page.get("values") or {}).items():
+        if name in DIMENSION_FIELDS and product.dimension_source == "manual":
+            continue  # a size that a person measured is only changed by a person
+        numeric = isinstance(Product.__table__.c[name].type, Numeric) and value is not None
+        setattr(product, name, Decimal(value) if numeric else value)
+    if "reasons" in page:
+        product.review_reasons = list(page["reasons"])
+    if page.get("pictures"):
+        _take_pictures(session, product, page["pictures"], page.get("sizes"))
+    flag_model_refresh(session, product.id)
+
+
+def _take_pictures(
+    session: Session, product: Product, urls: list[str], sizes: dict[str, Any] | None
+) -> None:
+    known = {url: (int(size[0]), int(size[1])) for url, size in (sizes or {}).items()}
+    if sync_images(session, product.id, urls, len(urls), known).primary_changed:
+        flag_model_refresh(session, product.id)
 
 
 def _ours_to_change(session: Session, product_id: int) -> Product:
@@ -650,7 +742,11 @@ def save_product(
         session, store_id, clean, category_id_by_slug, touch_scraped_at=touch_scraped_at
     )
     if _pictures_wait(
-        session, upsert, clean.image_urls[:max_images], known_only=not touch_scraped_at
+        session,
+        upsert,
+        clean.image_urls[:max_images],
+        clean.image_sizes,
+        known_only=not touch_scraped_at,
     ):
         images = ImageSync()
     else:

@@ -14,7 +14,7 @@ from decimal import Decimal
 from typing import Any
 
 from catalogue.cleaning.dimensions import _DIMENSION_KEY, AXES, parse_dimensions
-from catalogue.cleaning.variants import seats
+from catalogue.cleaning.variants import _doors, bed_size, seats
 
 R_PARTS_MISSING = "set_parts_missing"
 
@@ -132,9 +132,11 @@ def _with_extras(parts: list[Part], extras: list[re.Match[str]], main: str | Non
 # "Set Includes: 1 × Coffee Table & 4 × Pouf Stools", "Dining Table | 6 Upholstered Chairs"
 _INCLUDES = re.compile(r"\bincludes?\b|\bpackage contents?\b", re.I)
 _ITEM = re.compile(
-    r"^(?:(?P<n>\d{1,2})(?![\d.-])\s*[x×]?\s*(?!seater)|(?P<word>a|one|two|three|four|five|six|eight)\s+)?(?P<what>[a-z0-9][a-z0-9 .\-]*)$",
+    r"^(?:(?P<n>\d{1,2})(?![\d.-])\s*[x×]?\s*(?!seater)|(?P<word>a|one|two|three|four|five|six|eight)\s+)?(?P<what>[a-z0-9][a-z0-9 .\-]*?)"
+    r"(?:\s*[x×]\s*(?P<after>\d{1,2}))?$",
     re.I,
-)
+)  # fmt: skip
+_SEATS = re.compile(r"\b(\d(?:\.5)?)\s*-?\s*seater\b", re.I)
 
 
 def parts_included(spec: dict[str, str], main: str | None) -> list[Part]:
@@ -149,17 +151,25 @@ def parts_included(spec: dict[str, str], main: str | None) -> list[Part]:
         if not found:
             return []
         what = found.group("what").strip()
-        count = int(found.group("n") or 0) or _NUMBERS.get(
+        before = int(found.group("n") or 0) or _NUMBERS.get(
             (found.group("word") or "").casefold(), 0
         )
-        seat = re.match(r"(\d(?:\.5)?)\s*-?\s*seater\b", what, re.I)
+        if before and found.group("after"):
+            return []  # "2 Chairs x 6": two numbers for one thing
+        count = before or int(found.group("after") or 0)
+        rest = _SEATS.sub(" ", what)
+        if re.search(r"\d", rest):
+            return []  # a number that we do not understand may be the count
+        seat = _SEATS.match(what)
+        if pieces_in(rest) - {"sofa"}:
+            seat = None  # "6 Seater Dining Table" is a table
         plural = bool(re.search(r"(?<!s)s$", what, re.I))
         if (plural and not count) or (seat and not count and len(seats(what)) != 1):
             return []
         if seat:
             out.append(_seater(seat.group(1), count or 1))
             continue
-        kinds = pieces_in(what)
+        kinds = pieces_in(rest)
         if len(kinds) != 1:  # "Dresser with Mirror" is two sizes, or one: not said
             return []
         kind = kinds.pop()
@@ -230,12 +240,51 @@ def nest_parts(
     ]
 
 
+def _not_of_another_size(spec: dict[str, str], label: str | None) -> dict[str, str]:
+    """Without the size lines that name another bed size, seat count or number of doors than the choice that is sold. The
+    only size on the page is not ours when it says "King" and we sell the Queen."""
+    bed, doors = bed_size(label), _doors(label)
+    sitting = set() if _PLUS.search(label or "") else set(seats(label))
+
+    def other(key: str) -> bool:
+        return bool(
+            (bed and bed_size(key) and bed_size(key) != bed)
+            or (doors and _doors(key) and not doors & _doors(key))
+            or (sitting and seats(key) and not sitting & set(seats(key)))
+        )
+
+    return {k: v for k, v in spec.items() if not (_DIMENSION_KEY.search(k) and other(k))}
+
+
+_ONLY = re.compile(r"\bonly\b|\bwithout\b|\bw/o\b|\bno\s+(?:side|chairs?|stools?|mirror)", re.I)
+
+
+def a_part_only(label: str | None, title: str, main: str | None, spec: dict[str, str]) -> bool:
+    """Is this choice one part of the set? "Table Only", "Without Chairs", the "Small" of nesting tables, "Dining Table"
+    beside "With 6 Chairs"."""
+    text = re.sub(r"\([^()]*\)", "", label or "").strip()
+    if not text:
+        return False
+    if _ONLY.search(text):
+        return True
+    if len(_NEST_NAME.findall(text)) == 1 and nest_parts(title, main, spec):
+        return True
+    return pieces_in(text) == {"table"} and main == "dining_table" and not _SET.search(text) and not seats(text)  # fmt: skip
+
+
 def components(
-    title: str, main: str | None, spec: dict[str, str], *, whole: dict[str, str] | None = None
+    title: str,
+    main: str | None,
+    spec: dict[str, str],
+    *,
+    whole: dict[str, str] | None = None,
+    label: str | None = None,
 ) -> tuple[list[dict[str, Any]] | None, dict[str, Decimal] | None]:
     """The parts with their sizes (contract v1) and the largest part's size, or (None, None). `spec` holds the size lines
     of the colour or size that is sold; `whole` the whole table, for a set whose name or list says more than its label."""
-    everything = whole or spec
+    everything = _not_of_another_size(whole or spec, label)
+    if a_part_only(label, title, main, everything):
+        return None, None
     named = parts_named(title, main)
     # the whole table names other colours' and sizes' lines too: there, two sizes for one part decide nothing
     found = _sized(named, spec, only_one=False)
@@ -247,6 +296,13 @@ def components(
             return [_component(part, size) for part, size in nest], nest[0][1]
         found = _sized(parts_included(everything, main), everything, only_one=True)
     return found
+
+
+def main_of(parts: list[dict[str, Any]], main: str | None) -> dict[str, Any]:
+    """The part that the choice's label is about: the bed of a bed set, else the one of the product's own kind, else the
+    first. The page may list the side tables first."""
+    family = (main or "").split("_")[0]
+    return next((p for p in parts if family and str(p["category"]).startswith(family)), parts[0])
 
 
 def _component(part: Part, size: dict[str, Decimal]) -> dict[str, Any]:

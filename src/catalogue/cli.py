@@ -23,8 +23,8 @@ from catalogue.cleaning import CleaningContext, RecordRejected, clean
 from catalogue.config import PROJECT_ROOT, get_settings
 from catalogue.core.doctor import as_lines, examine
 from catalogue.core.dryrun import DryRunItem, dry_run, summarize
-from catalogue.core.events import EventLines, ask_to_stop, counts, stop_file, stopper
-from catalogue.core.fetcher import Fetcher, FetchError
+from catalogue.core.events import EventLines, ask_to_stop, counts, forget_stop, stopper
+from catalogue.core.fetcher import Fetcher, FetchError, StoreBlocked
 from catalogue.core.known import KnownProducts, ListedPages, MissingSizes, read_page_list
 from catalogue.core.logging import configure_logging
 from catalogue.core.runner import Outcome, RunStats, reclean_store, run_scrape
@@ -443,12 +443,16 @@ def _scrape_real(
             f"Scraping {adapter.store_slug}: {scope}. Requests are {_delay(adapter):g} s apart. "
             f"To end it: python -m catalogue.cli stop {adapter.store_slug}"
         )
+    ours = False  # is the store's gate ours? A second run must not touch what belongs to the first
     try:
         options: dict[str, Any] = {} if max_requests is None else {"max_requests": max_requests}
         options["stop"] = stopper(settings.gate_dir, adapter.store_slug)
         if events:
             options["on_request"] = events.request
         with build_fetcher(delay=_delay(adapter), cache=cache, **options) as fetcher:
+            fetcher.take_store(adapter.config.base_url)
+            ours = True
+            forget_stop(settings.gate_dir, adapter.store_slug)
             result = run_scrape(
                 engine=engine,
                 adapter=adapter,
@@ -462,13 +466,16 @@ def _scrape_real(
             )
     except StoreNotFound as exc:
         raise refuse(str(exc), 2) from exc
+    except StoreBlocked as exc:  # another run has the store, or the store wants to be left alone
+        raise refuse(str(exc), 1) from exc
     except SQLAlchemyError as exc:
         why = str(exc).splitlines()[0]
         raise refuse(
             f"Database error: {why}\nIs PostgreSQL running and are the migrations applied?", 1
         ) from exc
     finally:
-        stop_file(settings.gate_dir, adapter.store_slug).unlink(missing_ok=True)
+        if ours:
+            forget_stop(settings.gate_dir, adapter.store_slug)
 
     st = result.stats
     ends = {"failed": 1, "suspect": 3, "stopped": 4}

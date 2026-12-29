@@ -7,13 +7,14 @@ not be published yet.
 
 from __future__ import annotations
 
-from datetime import UTC
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
 from catalogue.cleaning.validate import MISSING_DESCRIPTION
 from catalogue.config import PROJECT_ROOT
 from catalogue.db.models import Product
+from catalogue.db.repository import price_day
 from catalogue.pictures import best
 
 CONTRACT_DIR = PROJECT_ROOT / "contract" / "catalogue-product" / "v1"
@@ -28,7 +29,8 @@ def _text(value: Decimal | None, places: str) -> str | None:
 
 def facts(product: Product, store_name: str, category_slug: str | None) -> dict[str, Any]:
     """Every contract field the scraper knows; the model and thumbnail paths are not its job."""
-    checked = product.last_scraped_at or product.updated_at
+    seen = price_day(product)  # not the day of the last run: the store may say another price since
+    checked = datetime.fromisoformat(seen) if seen else product.updated_at
     return {
         "source_product_id": product.source_product_id,
         "line_id": product.line_id or f"handle:{product.source_product_id}",

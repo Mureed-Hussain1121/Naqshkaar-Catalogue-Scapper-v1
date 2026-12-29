@@ -313,6 +313,10 @@ class Fetcher:
             seconds -= 2
         self._sleep(seconds)
 
+    def take_store(self, url: str) -> None:
+        """Take the store's gate before anything is written down about a run. StoreBusy: another run has it."""
+        self._enter(urlsplit(url).netloc, url)
+
     def _enter(self, host: str, url: str) -> None:
         """Take the store's gate on the first request to it, and carry on where the last run stopped."""
         if self._gate_dir is None or host in self._gates:
@@ -353,7 +357,11 @@ class Fetcher:
         host = urlsplit(url).netloc
         if found and host in self._gates:
             version = int(found.group(1)) * 100 + int(found.group(2))
-            self._gates[host].remember(api_version=version, api_seen=self._wall())
+            asked = re.search(
+                r"/api/(20\d\d)-(\d\d)/", url
+            )  # an answer only says something about what was asked
+            ours = int(asked.group(1)) * 100 + int(asked.group(2)) if asked else 0
+            self._gates[host].remember(api_version=version, api_asked=ours, api_seen=self._wall())
 
     def _refused(self, url: str, status: int, retry_after: str | None) -> float:
         """Count a 429/403. Returns how long to stay away, or ends the run (StoreBlocked)."""

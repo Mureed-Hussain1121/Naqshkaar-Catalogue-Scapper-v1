@@ -122,10 +122,11 @@ class StorefrontAdapter:
         """Every product of the configured collections. The products come with the list, so the
         runner's next step asks for nothing. After each request's products are saved, the place is
         written down; a run that was cut short goes on from there."""
-        self.discovery_warnings = []
         # a limited run is a sample: it neither continues a sweep nor leaves one behind
         progress = self.progress if limit is None and not self.take else None
         state = progress.load() if progress else {}
+        # what the run before could not read is still not read: this one must not think that it has seen everything
+        self.discovery_warnings = list(state.get("warnings") or [])
         done: list[str] = list(state.get("done") or [])
         seen: set[str] = set(state.get("seen") or [])
         self.seen_before, self.products_before = set(seen), int(state.get("products") or 0)
@@ -181,10 +182,12 @@ class StorefrontAdapter:
                 if cursor is None or (left and left[category] <= 0):
                     break
                 if progress:
-                    progress.save(_place(done, handle, cursor, seen, products))
+                    progress.save(
+                        _place(done, handle, cursor, seen, products, self.discovery_warnings)
+                    )
             done.append(handle)
             if progress:
-                progress.save(_place(done, None, None, seen, products))
+                progress.save(_place(done, None, None, seen, products, self.discovery_warnings))
         if progress:
             progress.clear()
 
@@ -228,7 +231,12 @@ class TooMuch(FetchError):
 
 
 def _place(
-    done: list[str], collection: str | None, cursor: str | None, seen: set[str], products: int
+    done: list[str],
+    collection: str | None,
+    cursor: str | None,
+    seen: set[str],
+    products: int,
+    warnings: list[str],
 ) -> dict[str, Any]:
     return {
         "done": done,
@@ -236,6 +244,7 @@ def _place(
         "cursor": cursor,
         "seen": sorted(seen),
         "products": products,
+        "warnings": list(warnings),
     }
 
 

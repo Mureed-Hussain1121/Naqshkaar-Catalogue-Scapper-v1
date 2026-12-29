@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import text
 
 from catalogue.core import runner
-from catalogue.core.events import EventLines, ask_to_stop, stop_file, stopper
+from catalogue.core.events import EventLines, ask_to_stop, forget_stop, stop_file, stopper
 from catalogue.db import progress as places
 from test_storefront import SOFAS, api, rows, shop  # noqa: F401 - a fixture
 
@@ -63,6 +63,10 @@ def test_the_pause_between_requests_is_kept_in_small_steps_so_stopping_is_quick(
 def test_a_stop_from_before_the_run_does_not_count(tmp_path):
     ask_to_stop(tmp_path, "habitt")
     stop = stopper(tmp_path, "habitt")
+    assert (
+        stop()
+    )  # only the run that has the store's gate may forget it: it can be meant for another run
+    forget_stop(tmp_path, "habitt")
     assert not stop()
     ask_to_stop(tmp_path, "habitt")
     assert stop() and stop_file(tmp_path, "../x").parent == tmp_path

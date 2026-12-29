@@ -36,10 +36,14 @@ def ask_to_stop(folder: Path, store: str) -> Path:
 
 
 def stopper(folder: Path, store: str) -> Callable[[], bool]:
-    """For the fetcher: has somebody asked this run to stop? A request from before the run does not count."""
-    path = stop_file(folder, store)
-    path.unlink(missing_ok=True)
-    return path.exists
+    """For the fetcher: has somebody asked this run to stop?"""
+    return stop_file(folder, store).exists
+
+
+def forget_stop(folder: Path, store: str) -> None:
+    """A request from before this run, or for one that has ended, does not count. Only for the run that has the store's gate:
+    the request may be meant for another one."""
+    stop_file(folder, store).unlink(missing_ok=True)
 
 
 class EventLines:
