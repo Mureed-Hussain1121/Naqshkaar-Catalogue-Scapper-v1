@@ -47,7 +47,7 @@ python -m catalogue.cli db-check
 pytest
 ```
 
-`db-check` should show PostgreSQL connected, `pg_trgm extension: installed`, `Migration revision: 0007`, 10 tables and the row counts.
+`db-check` should show PostgreSQL connected, `pg_trgm extension: installed`, `Migration revision: 0008`, 10 tables and the row counts.
 `pytest` (about 660 tests) uses a separate database called `<your database>_test`, created automatically, so your data is never touched.
 If PostgreSQL is not running, the database tests are skipped, not failed.
 
@@ -94,6 +94,9 @@ Run everything as `python -m catalogue.cli <command>`; add `-v` after `cli` for 
 |---|---|
 | `seed` | Loads stores, our category tree and default sizes from `config/`. Safe to repeat. |
 | `db-check` | Connection, extension, migration revision, tables, row counts, image counts. |
+| `doctor [--store S] [--ask] [--json]` | Is everything ready for a run? Database, tables, terms, lock, API version, disk, last run. Asks a store only with `--ask`. |
+| `stop STORE` | Ends a running scrape before its next request. The same command goes on from there. |
+| `accept-change ID` / `refuse-change ID` | A strange new price, name or all pictures: take it over, or keep ours (`--what price`, `name`, `pictures`). |
 | `robots-check <url>` | What a site's robots.txt allows for our bot, its crawl delay and sitemaps. |
 | `scrape <store> --dry-run [--limit N] [--category X] [--json]` | Fetch, clean and print. Saves nothing. Default limit 5. |
 | `scrape <store> --limit N` or `--all` `[--category X] [--cache]` | Real run. Needs `--limit` or `--all`. Only `--all` without `--category` may mark vanished products inactive. Always fetches live pages unless you add `--cache`. |
@@ -181,7 +184,7 @@ is wide (18 of 20 correct means 70% to 97%): say so in the report, or check more
   `docker compose down -v` and start again (`-v` deletes the stored data).
 - **Special characters in the password** (`@ : / % #`) must be URL-encoded inside `DATABASE_URL`.
 - **`Store 'habitt' is not in the database`:** run `python -m catalogue.cli seed`.
-- **`Migration revision` is not 0007 / "column does not exist":** run `alembic upgrade head`.
+- **`Migration revision` is not 0008 / "column does not exist":** run `alembic upgrade head`.
 - **`scrape` says `robots.txt ... refusing to scrape`:** the site forbids our bot, or it could not be read (no internet, site down). Run `robots-check <url>`.
 - **A run ends `SUSPECT` (exit code 3):** it found nothing, many pages failed, far fewer products than before, or a category page could not be read (Habitt may have renamed a collection: fix its URL in `config/stores/habitt.yaml`). Nothing was marked inactive. Look at the notes
   printed under the summary; the site's layout may have changed (see "A selector broke" below).
@@ -204,7 +207,7 @@ Scheduling regular runs is described in `docs/pipeline.md`.
 ## 12. Project layout
 
 ```
-alembic/            database migrations (0001 schema, 0002-0003 image upload tracking added then removed, 0004 manual categories, 0005 the app's category names and variants, 0006 saved progress, 0007 AI pictures)
+alembic/            database migrations (0001 schema, 0002-0003 image upload tracking added then removed, 0004 manual categories, 0005 the app's category names and variants, 0006 saved progress, 0007 AI pictures, 0008 stopped runs)
 config/             stores, categories, default sizes, category maps (yaml)
 docs/               pipeline.md, data_dictionary.md, recon_*.md
 examples/           raw_product_sample.json for `clean-check`

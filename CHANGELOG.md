@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-29
+## 2.3.0
 
 - Strange changes (a price that moves by more than 60 % or falls below Rs 500, another product's name, all pictures replaced) wait for a person:
   `accept-change`, `refuse-change`.
