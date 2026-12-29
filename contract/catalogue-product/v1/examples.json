@@ -103,6 +103,53 @@
       "model_path": "models/bed_king/example-bed-set-2c3d4e5f.glb",
       "thumbnail_path": "thumbnails/bed_king/example-bed-set-2c3d4e5f.webp",
       "model_format": "glb"
+    },
+    {
+      "source_product_id": "example-bed-set~3",
+      "line_id": "habitt:200",
+      "variant_label": "King, walnut",
+      "name": "Example King Bed & 2 Side Tables, with a model of each part",
+      "category": "bed_king",
+      "type": null,
+      "description": "Solid wood and plywood frame with suede upholstery.",
+      "brand": "Habitt",
+      "retailer": "Habitt",
+      "product_url": "https://habitt.com/products/example-bed-set?variant=2",
+      "price": "178500.50",
+      "currency": "PKR",
+      "price_checked_at": "2026-12-19T08:30:00+00:00",
+      "in_stock": null,
+      "is_active": true,
+      "width": "198.1",
+      "depth": "213.4",
+      "height": "109.2",
+      "dimension_unit": "cm",
+      "dimension_source": "parsed_text",
+      "dimension_confidence": "medium",
+      "color": "Walnut",
+      "material": null,
+      "components": [
+        {
+          "name": "King bed",
+          "category": "bed_king",
+          "quantity": 1,
+          "width": "198.1",
+          "depth": "213.4",
+          "height": "109.2"
+        },
+        {
+          "name": "Side table",
+          "category": "nightstand",
+          "quantity": 2,
+          "width": "45.7",
+          "depth": "40.6",
+          "height": "50.8",
+          "model_path": "models/nightstand/example-bed-set-3-part-2-4e5f6a7b.glb"
+        }
+      ],
+      "model_path": "models/bed_king/example-bed-set-2c3d4e5f.glb",
+      "thumbnail_path": "thumbnails/bed_king/example-bed-set-2c3d4e5f.webp",
+      "model_format": "glb"
     }
   ],
   "invalid": [
@@ -198,6 +245,38 @@
             "name": "Side table",
             "category": "nightstand",
             "quantity": 2
+          }
+        ]
+      }
+    },
+    {
+      "why": "a part's model outside models/",
+      "change": {
+        "components": [
+          {
+            "name": "Side table",
+            "category": "nightstand",
+            "quantity": 2,
+            "width": "45.7",
+            "depth": "40.6",
+            "height": "50.8",
+            "model_path": "thumbnails/nightstand/side.webp"
+          }
+        ]
+      }
+    },
+    {
+      "why": "a part's model on another server",
+      "change": {
+        "components": [
+          {
+            "name": "Side table",
+            "category": "nightstand",
+            "quantity": 2,
+            "width": "45.7",
+            "depth": "40.6",
+            "height": "50.8",
+            "model_path": "https://example.com/side.glb"
           }
         ]
       }
