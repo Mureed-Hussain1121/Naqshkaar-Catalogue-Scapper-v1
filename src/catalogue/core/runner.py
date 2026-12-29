@@ -36,6 +36,7 @@ log = get_logger("runner")
 
 GONE = (404, 410)  # the store took the page down
 FAILURE_RATE_LIMIT = 0.30  # more than 30% rejected/failed products: something is wrong
+MANY_GONE = 10  # more pages than this, and more than FAILURE_RATE_LIMIT of the run, "gone" at once: not believed
 DROP_RATIO_LIMIT = 0.50  # a complete run found under 50% of the known active products: suspicious
 
 
@@ -130,6 +131,7 @@ def run_scrape(
     stats = stats if stats is not None else RunStats()  # the caller may watch it grow
     seen_urls: set[str] = set()
     unread_pages: set[str] = set()
+    gone: list[str] = []  # pages the store says it no longer has
 
     with session_scope(engine) as session:
         store_id = repo.get_store(session, adapter.store_slug).id
@@ -163,7 +165,7 @@ def run_scrape(
             try:
                 outcomes = _process(
                     url, engine, adapter, fetcher, ctx, store_id, categories, max_images, stats,
-                    seen_urls, unread_pages,
+                    seen_urls, unread_pages, gone,
                 )  # fmt: skip
             except RunStopped:
                 stopped = True
@@ -186,6 +188,16 @@ def run_scrape(
             discovery_warnings=discovery_warnings,
             products_before=getattr(adapter, "products_before", 0),
         )
+        if len(gone) > MANY_GONE and len(gone) > FAILURE_RATE_LIMIT * stats.urls_found:
+            status = "suspect" if status == "success" else status
+            notes.append(
+                f"the store says that {len(gone)} of {stats.urls_found} pages are gone: "
+                "that is not believed, and nothing was switched off"
+            )
+        else:
+            with session_scope(engine) as session:
+                for page in gone:
+                    adapter.gone += repo.switch_off_page(session, store_id, page)
         if stopped:
             status = "stopped"
             notes = ["stopped by a person; the same command goes on from here within two days"]
@@ -258,6 +270,7 @@ def _process(
     stats: RunStats,
     seen_urls: set[str],
     unread_pages: set[str],
+    gone: list[str],
 ) -> list[Outcome]:
     """Fetch one product page, then clean and save each colour and size on it. Problems become an
     'error' outcome; only a refusing store and an unreadable robots.txt travel on: they end the run.
@@ -277,8 +290,7 @@ def _process(
         stats.products += 1
         unread_pages.add(url)
         if follows and isinstance(exc, FetchError) and exc.status_code in GONE:
-            with session_scope(engine) as session:
-                adapter.gone += repo.switch_off_page(session, store_id, url)
+            gone.append(url)  # switched off at the end, when there are not too many of them
         detail = str(exc) if isinstance(exc, FetchError) else f"{exc.__class__.__name__}: {exc}"
         return [Outcome("error", url, detail=detail)]
     stats.products += len(raws)

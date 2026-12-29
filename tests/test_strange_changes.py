@@ -234,3 +234,21 @@ def test_products_a_person_added_are_never_read_changed_or_switched_off(
     assert "Our lamp" not in cli.invoke(app, ["list-needs-review", "--limit", "500"]).output
     assert next(r for r in rows(shop.db) if r["id"] == own) == before
     assert SOFAS
+
+
+def test_a_store_that_loses_nearly_everything_at_once_is_not_believed(shop, monkeypatch):
+    """`--known` asks for our products by name. An answer without most of them is a fault of the store's, not a sale."""
+    from catalogue.core import runner
+    from catalogue.core.known import KnownProducts
+    from test_storefront import api
+
+    shop()
+    everything = list(shop.site.collections[SOFAS])
+    monkeypatch.setattr(runner, "MANY_GONE", 2)
+    shop.site.collections[SOFAS] = everything[:1]
+    result = shop(KnownProducts(api(shop.config_dir), shop.db))
+    assert result.status == "suspect" and "4 of 5 pages are gone" in " ".join(result.notes)
+    assert all(r["is_active"] for r in rows(shop.db))
+    shop.site.collections[SOFAS] = everything[:4]  # one is really gone
+    result = shop(KnownProducts(api(shop.config_dir), shop.db))
+    assert result.status == "success" and any(not r["is_active"] for r in rows(shop.db))
