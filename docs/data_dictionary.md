@@ -78,7 +78,7 @@ The catalogue: one clean row per product, with its link to the retailer, its siz
 | `variant_label` | VARCHAR(120) | yes |  |  | R | The colour and size as the store words them, e.g. `2 Seater / Red`; empty without variants. |
 | `components` | JSONB | yes |  |  | R | For a set: its parts as JSON, each with its own size in cm as text (contract v1). The product's own size is then its largest part's. |
 | `product_url` | TEXT | no |  |  | R | The retailer's page: the destination of the Buy button. |
-| `attributes` | JSONB | no | `'{}'::jsonb` |  |  | Extra store-specific data as JSON: `spec` (the cleaned spec list), `original_price`, `extra`. |
+| `attributes` | JSONB | no | `'{}'::jsonb` |  |  | Extra store-specific data as JSON: `spec` (the cleaned spec list), `original_price`, `extra`, `held` and `refused` (changes that wait for a person, or that a person said no to), `price_seen` (the day our price was last seen, when the store says another one since). |
 | `is_active` | BOOLEAN | no | `true` |  | R | False when the store no longer lists the product. Rows are never deleted. |
 | `model3d_url` | TEXT | yes |  |  | W | Link to the generated 3D model (GLB). Written ONLY by the 3D pipeline; the scraper never touches it. |
 | `model_status` | VARCHAR(20) | no | `needs_model` |  | R W | Progress of the 3D model. New products start as `needs_model`. Written ONLY by the 3D pipeline. |

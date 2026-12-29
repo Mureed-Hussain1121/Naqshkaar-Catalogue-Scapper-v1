@@ -150,7 +150,9 @@ DESCRIPTIONS: dict[str, dict[str, tuple[str, str]]] = {
         "product_url": ("R", "The retailer's page: the destination of the Buy button."),
         "attributes": (
             "",
-            "Extra store-specific data as JSON: `spec` (the cleaned spec list), `original_price`, `extra`.",
+            "Extra store-specific data as JSON: `spec` (the cleaned spec list), `original_price`, `extra`, `held` and `refused` "
+            "(changes that wait for a person, or that a person said no to), `price_seen` (the day our price was last seen, "
+            "when the store says another one since).",
         ),
         "is_active": (
             "R",
