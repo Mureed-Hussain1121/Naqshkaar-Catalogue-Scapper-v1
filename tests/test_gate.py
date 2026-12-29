@@ -6,7 +6,7 @@ import sys
 import httpx
 import pytest
 
-from catalogue.core.fetcher import Fetcher, StoreBlocked, StoreBusy
+from catalogue.core.fetcher import Fetcher, RunStopped, StoreBlocked, StoreBusy
 from catalogue.core.gate import HostGate
 
 PAGE = "https://shop.test/a"
@@ -24,12 +24,12 @@ class Time:
         self.t += seconds
 
 
-def fetcher(folder, time, *answers, delay=20.0):
+def fetcher(folder, time, *answers, delay=20.0, **more):
     left = list(answers)
     reply = lambda r: left.pop(0) if left else httpx.Response(200, text="ok")  # noqa: E731
     return Fetcher(
         user_agent="t", delay_seconds=delay, respect_robots=False, gate_dir=folder, max_retries=3,
-        transport=httpx.MockTransport(reply), sleep=time.sleep, clock=time, wall=time,
+        transport=httpx.MockTransport(reply), clock=time, wall=time, **{"sleep": time.sleep, **more},
     )  # fmt: skip
 
 
@@ -88,6 +88,25 @@ def test_retry_after_is_obeyed_by_the_next_run_too(tmp_path):
     time.t += 300
     with fetcher(tmp_path, time) as three:
         three.get(PAGE)
+
+
+@pytest.mark.parametrize("status", [429, 503])
+def test_a_short_pause_is_kept_by_a_run_that_starts_in_it(tmp_path, status):
+    """Stop, and at once a new run: the store asked for 100 seconds, so the new run waits for what is left of them."""
+    time, stop = Time(), []
+
+    def sleep(seconds):
+        time.sleep(seconds)
+        stop.append(True)  # a person presses Stop during the pause
+
+    answer = httpx.Response(status, headers={"retry-after": "100"})
+    with fetcher(tmp_path, time, answer, sleep=sleep, stop=lambda: bool(stop)) as one:
+        with pytest.raises(RunStopped):
+            one.get(PAGE)
+    began = time.sleeps[:]
+    with fetcher(tmp_path, time) as two:
+        two.get(PAGE)
+    assert sum(began) + sum(time.sleeps[len(began) :]) == 100.0
 
 
 def test_retry_after_may_be_a_date_and_counts_for_a_busy_server_too(tmp_path):

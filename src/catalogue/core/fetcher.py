@@ -332,10 +332,19 @@ class Fetcher:
             raise StoreBlocked(f"{host} asked to be left alone until {when}", url)
         if "last_request" in gate.state:
             self._last_request[host] = self._clock() - max(0.0, now - gate.state["last_request"])
+        left = gate.state.get("pause_until", 0.0) - now
+        if left > 0:  # a short pause the last run did not sit out: this one does
+            self._hold_until[host] = self._clock() + left
 
     def _leave_alone(self, host: str, seconds: float) -> None:
         if host in self._gates:
             self._gates[host].remember(not_before=self._wall() + seconds)
+
+    def _short_pause(self, host: str, seconds: float) -> float:
+        """This run sits it out; written down for the next one, should a person stop this run before it is over."""
+        if host in self._gates:
+            self._gates[host].remember(pause_until=self._wall() + seconds)
+        return seconds
 
     def _asked_to_wait(self, retry_after: str | None) -> float | None:
         """Retry-After in seconds; it may be a number or a date."""
@@ -376,7 +385,9 @@ class Fetcher:
             )
             self._leave_alone(host, max(asked or 0.0, REST if count >= REFUSAL_LIMIT else 0.0))
             raise StoreBlocked(f"{why}; stopping the run", url, status)
-        return asked if asked is not None else REFUSAL_PAUSE * 2 ** (count - 1)
+        return self._short_pause(
+            host, asked if asked is not None else REFUSAL_PAUSE * 2 ** (count - 1)
+        )
 
     def _backoff(
         self, url: str, attempt: int, status: int | None, retry_after: str | None
@@ -391,7 +402,7 @@ class Fetcher:
                     url,
                     status,
                 )
-            return asked
+            return self._short_pause(urlsplit(url).netloc, asked)
         return min(self.backoff_max, self.backoff_base * (2**attempt))
 
     def _request(
