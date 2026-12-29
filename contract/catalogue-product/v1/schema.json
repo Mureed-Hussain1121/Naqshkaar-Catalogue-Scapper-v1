@@ -235,7 +235,7 @@
       ],
       "minItems": 1,
       "maxItems": 10,
-      "description": "The parts of a set, each with its own size. Null for a single piece. width, depth and height above are then the size of the largest part, and model_path above is that part's model (or the whole set's, when no part has one).",
+      "description": "The parts of a set, each with its own size. Null for a single piece. width, depth and height above are then the size of the largest part (by width x depth x height), and model_path above is that part's model: the app shows it for the part with exactly this size.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -331,7 +331,7 @@
           "model_path": {
             "type": "string",
             "pattern": "^models/[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*){1,3}\\.glb$",
-            "description": "Optional: this part's own model, at its own listed size, like the product's. Two equal parts share one. Without it the app draws a labelled box for the part. Added in December 2026; an app that does not know it ignores it."
+            "description": "Optional: this part's own model, at its own listed size, like the product's. Two equal parts share one. The largest part needs none: model_path above is its model. Without one the app draws a labelled box for the part. Added in December 2026; an app that does not know it ignores it."
           }
         }
       }
@@ -339,7 +339,7 @@
     "model_path": {
       "type": "string",
       "pattern": "^models/[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*){1,3}\\.glb$",
-      "description": "Path in the storage bucket. glTF 2.0 binary, metres, +Y up, front facing +Z, standing on y = 0, at the listed size. A model that would have to be stretched more than x1.15 to get there keeps its own proportions instead: the app then sees that its size differs and shows a labelled box."
+      "description": "Path in the storage bucket. glTF 2.0 binary, metres, +Y up, front facing +Z, standing on y = 0, at the listed size. A model that would have to be stretched more than x1.15 to get there keeps its own proportions instead: the app then sees that its size differs and shows a labelled box. When bedding was laid on a bed for looks, asset.extras.shown_with is [\"bedding\"] and its nodes are named \"bedding ...\"."
     },
     "thumbnail_path": {
       "type": "string",
